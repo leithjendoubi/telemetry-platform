@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.telemetry.local/schemas/ground-truth-incident/1.0.json",
+  "title": "GroundTruthIncident",
+  "description": "One line of the simulator's ground-truth file incidents.jsonl (FR-SIM-04), read by the evaluation harness. Spec CAP-PFE-2026-TEL-084 sections 9.1 and 9.2: every injected incident records t_onset (first degradation), t_failure (SLO breach or OOM; null for self-healing incidents) and t_recovery. The incident-level times are the earliest onset, the earliest failure and the latest recovery of its instances. Rules JSON Schema cannot express are listed in the contracts README.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["incidentId", "scenario", "scenarioName", "serviceName", "selfHealing", "rampSeconds", "onset", "failure", "recovery", "instances"],
+  "properties": {
+    "incidentId": {
+      "description": "Unique and deterministic: <scenario>-<onset day yyyymmdd>-<4-digit sequence of that day>.",
+      "type": "string",
+      "pattern": "^S[1-7]-[0-9]{8}-[0-9]{4}$"
+    },
+    "scenario": {
+      "description": "Fault scenario of spec 9.1.",
+      "enum": ["S1", "S2", "S3", "S4", "S5", "S6", "S7"]
+    },
+    "scenarioName": {
+      "enum": ["memory_leak", "cpu_runaway", "thread_pool_exhaustion", "disk_io_contention", "network_saturation", "slow_downstream", "cascading_failure"]
+    },
+    "serviceName": {
+      "description": "Service where the incident starts (for S7: the root service whose slowness propagates).",
+      "$ref": "#/$defs/identifier"
+    },
+    "selfHealing": {
+      "description": "True when the incident recovers before any breach (about 15 % of incidents, spec 9.1); failure is then null.",
+      "type": "boolean"
+    },
+    "rampSeconds": {
+      "description": "Planned degradation time from onset to failure (or, when self-healing, to the peak), within the scenario's ramp range of spec 9.1.",
+      "type": "integer", "minimum": 60, "maximum": 3600
+    },
+    "onset": { "$ref": "#/$defs/instant" },
+    "failure": { "$ref": "#/$defs/instantOrNull" },
+    "recovery": { "$ref": "#/$defs/instant" },
+    "instances": {
+      "description": "Every affected instance with its own times. S1-S6: exactly one. S7: the instances of at least 2 services.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["instanceId", "serviceName", "onset", "failure", "recovery"],
+        "properties": {
+          "instanceId": { "$ref": "#/$defs/identifier" },
+          "serviceName": { "$ref": "#/$defs/identifier" },
+          "onset": { "$ref": "#/$defs/instant" },
+          "failure": { "$ref": "#/$defs/instantOrNull" },
+          "recovery": { "$ref": "#/$defs/instant" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "instant": {
+      "description": "UTC, millisecond precision, e.g. 2026-01-01T10:15:00.000Z.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "instantOrNull": {
+      "oneOf": [{ "$ref": "#/$defs/instant" }, { "type": "null" }]
+    }
+  }
+}

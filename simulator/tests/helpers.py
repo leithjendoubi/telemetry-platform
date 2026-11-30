@@ -24,6 +24,8 @@ SCORED_EVENT_SCHEMA_PATH = CONTRACTS / "schemas" / "telemetry-scored-event.1.0.j
 SCORED_EVENT_EXAMPLE = CONTRACTS / "examples" / "scored-event.json"
 REJECTED_EVENT_SCHEMA_PATH = CONTRACTS / "schemas" / "telemetry-rejected-event.1.0.json"
 REJECTED_EVENT_EXAMPLE = CONTRACTS / "examples" / "rejected-event.json"
+INCIDENT_SCHEMA_PATH = CONTRACTS / "schemas" / "ground-truth-incident.1.0.json"
+INCIDENT_EXAMPLE = CONTRACTS / "examples" / "ground-truth-incident.json"
 CONTRACTS_README = CONTRACTS / "README.md"
 ANALYTICS_OPENAPI_PATH = CONTRACTS / "openapi" / "analytics-api.yaml"
 DEFAULT_CONFIG = SIM_DIR / "configs" / "default.yaml"
@@ -61,7 +63,7 @@ def ecma_anchors(pattern: str) -> str:
     return "".join(out)
 
 
-def make_validator():
+def make_validator(schema_path: Path = SCHEMA_PATH):
     """JSON Schema draft 2020-12 validator with format checking (uuid, ...) and ECMA-262 '$' in patterns."""
     from jsonschema import Draft202012Validator, FormatChecker, ValidationError, validators
 
@@ -70,7 +72,7 @@ def make_validator():
             yield ValidationError(f"{instance!r} does not match {regex!r}")
 
     ecma_validator = validators.extend(Draft202012Validator, {"pattern": pattern})
-    return ecma_validator(load_json(SCHEMA_PATH), format_checker=FormatChecker())
+    return ecma_validator(load_json(schema_path), format_checker=FormatChecker())
 
 
 def parse_ts(value: str) -> datetime:

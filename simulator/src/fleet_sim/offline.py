@@ -38,9 +38,23 @@ COLUMNS: tuple[str, ...] = (
     "region",
     "interval_seconds",
     *(column for _, column in METRICS),
+    # ground truth (spec 9.2) and delivery noise (B5); meaning in libs/telemetry-contracts/README.md
     "label",
+    "label_excluded",
+    "scenario",
+    "incident_id",
+    "delay_ms",
+    "duplicate",
 )
-_STRING_COLUMNS = ("event_id", "instance_id", "service_name", "environment", "region")
+_STRING_COLUMNS = (
+    "event_id",
+    "instance_id",
+    "service_name",
+    "environment",
+    "region",
+    "scenario",
+    "incident_id",
+)
 
 
 class OutputError(RuntimeError):
@@ -72,7 +86,7 @@ def generate_dataset(
     model = FleetModel(config)
     files: list[dict] = []
     day_digests: list[str] = []
-    total_rows = 0
+    total_rows = positives = excluded = 0
 
     for offset in range(days):
         day = start + timedelta(days=offset)
@@ -93,6 +107,8 @@ def generate_dataset(
         content = content_digest(cols)
         day_digests.append(content)
         total_rows += rows
+        positives += int(cols["label"].sum())
+        excluded += int(cols["label_excluded"].sum())
         files.append(
             {
                 "path": rel.as_posix(),
@@ -105,7 +121,10 @@ def generate_dataset(
         say(f"{day.isoformat()}: wrote {rows:,} rows -> {rel.as_posix()}")
         model._cache.clear()  # free memory between days
 
-    positives = 0  # v0 has no faults
+    incident_lines = [
+        json.dumps(record, separators=(",", ":")) for record in incident_records(model, start, days)
+    ]
+    incidents_text = "".join(line + "\n" for line in incident_lines)
     manifest = {
         "generator": {"name": "fleet_sim", "version": __version__, "modelVersion": MODEL_VERSION},
         "dataset": {
@@ -121,10 +140,17 @@ def generate_dataset(
             "rows": total_rows,
             "expectedRowsWithoutDrops": config.events_per_day * days,
             "labelPositive": positives,
+            "labelExcluded": excluded,
             "labelPrevalence": positives / total_rows if total_rows else 0.0,
+            "incidents": len(incident_lines),
         },
         "columns": list(COLUMNS),
         "files": files,
+        "incidentsFile": {
+            "path": "incidents.jsonl",
+            "lines": len(incident_lines),
+            "sha256": hashlib.sha256(incidents_text.encode()).hexdigest(),
+        },
         # Portable fingerprint of the DATA (independent of file format and writer versions).
         # Two runs with the same seed, config and numpy version must give the same value.
         "datasetContentSha256": hashlib.sha256("\n".join(day_digests).encode()).hexdigest(),
@@ -132,10 +158,29 @@ def generate_dataset(
         "environment": _environment(),
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    (out / "incidents.jsonl").write_text("", encoding="utf-8")  # FR-SIM-04; filled in stage 3
+    # newline="" keeps \n on Windows, so the file hash is the same on every OS
+    with open(out / "incidents.jsonl", "w", encoding="utf-8", newline="") as fh:
+        fh.write(incidents_text)
     digest = str(manifest["datasetContentSha256"])[:16]
     say(f"manifest written: {total_rows:,} rows, datasetContentSha256={digest}...")
     return manifest
+
+
+def incident_records(model: FleetModel, start: date, days: int) -> list[dict]:
+    """Ground-truth records (FR-SIM-04) of every incident touching [start, start + days), buffer included.
+
+    An incident that began the day before the first day is included (its samples are in the dataset), with all
+    its instances, even when some of them lie outside the dataset's time range.
+    """
+    first = (start - EPOCH).days
+    lo, hi = first * 86_400_000, (first + days) * 86_400_000
+    found = []
+    for day_number in range(first - 1, first + days):
+        for inc in model.schedule.incidents(day_number):
+            if any(w.onset_ms < hi and w.blocked_until_ms >= lo for w in inc.windows):
+                found.append(inc.to_record(model.config))
+    found.sort(key=lambda r: (r["onset"], r["incidentId"]))
+    return found
 
 
 # ====================================================================== digests

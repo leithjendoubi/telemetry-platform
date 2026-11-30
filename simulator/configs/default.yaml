@@ -1,6 +1,7 @@
-# Fleet simulator configuration (spec FR-SIM-02, 4.1).
-# Stage 1 = "v0": NORMAL traffic only. Fault scenarios S1-S7 and benign confounders B1-B5
-# (spec 9.1) are added in stage 3; the keys are already reserved below so config files stay valid.
+# Fleet simulator configuration (spec FR-SIM-02, 4.1, 9.1). This file is the configuration of dataset D1.
+# v1 (week 6): normal traffic (B4: daily and weekly cycles, per-service baselines) + fault scenarios S1-S7
+# + benign confounders B1-B3 + delivery noise B5. Setting a rate to 0 switches that part off; with all of
+# them at 0 the simulator produces the plain normal fleet of v0.
 
 fleet:
   seed: 42                    # same seed + same config + same numpy version = identical data
@@ -10,16 +11,33 @@ fleet:
   environment: prod           # dev | staging | prod
   regions: [eu-south-1, eu-west-1, eu-central-1]
 
-sampling:
-  drop_rate: 0.0              # share of samples that never arrive. 0.0 = exactly 2,016,000/day.
-                              # Spec B5 uses 0.02 once confounders are added in stage 3.
+sampling:                     # B5 of spec 9.1
+  drop_rate: 0.02             # 2 % of samples never arrive
+  late_rate: 0.0025           # 0.25 % are delivered late ...
+  duplicate_rate: 0.0025      # ... and 0.25 % twice (together the 0.5 % of spec 9.1)
+  jitter_ms: 500              # sensor jitter of the sampling time
 
 agent:
   version: "1.0.0"
-  # One agent per service ("agent-<service>"). DEV-ONLY key rule; the gateway seed data of stage 2
-  # registers the same keys. Real keys are 256-bit random values (spec 11.2).
+  # One agent per service ("agent-<service>"). DEV-ONLY key rule; the gateway's dev seed registers the
+  # same keys. Real keys are 256-bit random values (spec 11.2).
   api_key_template: "dev-{agent_id}"
 
-# Reserved for stage 3 (must stay empty in v0, otherwise the simulator refuses to start):
-scenarios: []
-confounders: {}
+scenarios:                    # fault injection, spec 9.1 (ramp ranges are fixed by the spec, see groundtruth.py)
+  incidents_per_day: 180      # whole fleet (Poisson mean); tuned so D1 has about 1.5 % positive events
+  self_healing_share: 0.15    # recover before any breach
+  weights: {S1: 1, S2: 1, S3: 1, S4: 1, S5: 1, S6: 1, S7: 0.25}   # relative frequency; missing = 0
+  hold_minutes: [3, 10]       # time in failure (SLO breach or OOM restart) before recovery starts
+  recovery_minutes: [2, 6]
+  cascade_services: [2, 3]    # S7: services affected, root included
+  cascade_lag_minutes: [2, 8] # S7: delay from one service to the next
+
+confounders:                  # benign events, labelled normal (spec 9.1)
+  traffic_spikes_per_day: 8   # B1: all instances of one service, rate x factor, latency stable
+  traffic_spike_factor: [2, 5]
+  traffic_spike_minutes: [5, 30]
+  deployments_per_day: 6      # B2: rolling restart of one service, instance after instance
+  deployment_minutes_per_instance: [1, 3]
+  batch_job_service_share: 0.2  # B3: nightly disk and CPU bursts on some instances of these services
+  batch_job_minutes: [20, 40]
+  batch_job_hours_utc: [0, 5]

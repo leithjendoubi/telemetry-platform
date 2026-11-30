@@ -1,0 +1,34 @@
+{
+  "incidentId": "S7-20260101-0007",
+  "scenario": "S7",
+  "scenarioName": "cascading_failure",
+  "serviceName": "inventory-api",
+  "selfHealing": false,
+  "rampSeconds": 900,
+  "onset": "2026-01-01T10:00:00.000Z",
+  "failure": "2026-01-01T10:15:00.000Z",
+  "recovery": "2026-01-01T10:31:00.000Z",
+  "instances": [
+    {
+      "instanceId": "inventory-api-01",
+      "serviceName": "inventory-api",
+      "onset": "2026-01-01T10:00:00.000Z",
+      "failure": "2026-01-01T10:15:00.000Z",
+      "recovery": "2026-01-01T10:27:00.000Z"
+    },
+    {
+      "instanceId": "inventory-api-02",
+      "serviceName": "inventory-api",
+      "onset": "2026-01-01T10:00:00.000Z",
+      "failure": "2026-01-01T10:15:00.000Z",
+      "recovery": "2026-01-01T10:27:00.000Z"
+    },
+    {
+      "instanceId": "checkout-api-01",
+      "serviceName": "checkout-api",
+      "onset": "2026-01-01T10:04:00.000Z",
+      "failure": "2026-01-01T10:19:00.000Z",
+      "recovery": "2026-01-01T10:31:00.000Z"
+    }
+  ]
+}
