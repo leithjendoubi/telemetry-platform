@@ -4,7 +4,8 @@
 #   stage 3  security            Semgrep, pip-audit, Dependency-Check
 #   stage 4  build-images        service images, Trivy image scan
 #   stage 5  integration-tests   Testcontainers, detection against Kafka, coverage gates
-#   stage 6  smoke-test          bench/scripts/smoke_test.py --obs from empty volumes (gate G1; dashboards, traces)
+#   stage 6  smoke-test          bench/scripts/smoke_test.py --obs from empty volumes (gate G1; dashboards, traces,
+#                                bulk loader)
 # ESLint, npm audit, Angular tests and AsyncAPI validation join when those parts exist (later weeks).
 name: CI
 
@@ -64,8 +65,9 @@ jobs:
         run: |
           ruff check --config simulator/pyproject.toml bench/scripts
           ruff format --config simulator/pyproject.toml --check bench/scripts
+          pip install -r bench/requirements.txt
           mypy bench/scripts/smoke_test.py bench/scripts/trace_check.py bench/scripts/check_dashboards.py \
-            bench/scripts/acceptance.py
+            bench/scripts/acceptance.py bench/scripts/bulk_load.py
 
   unit-tests:
     name: "2. Unit and architecture tests"

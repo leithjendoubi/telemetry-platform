@@ -167,7 +167,148 @@ class AnalyticsIT {
         }
     }
 
+    /** Schema v1 (FR-ANA-02, spec 8.4): compression, retention and refresh policies with the spec's values. */
+    @Test
+    void schemaV1PoliciesHaveTheSpecValues() throws Exception {
+        try (Connection c = superuser();
+                Statement st = c.createStatement()) {
+            assertThat(single(st, """
+                    SELECT string_agg(attname || ':' || coalesce(segmentby_column_index::text, '-') || ':'
+                                      || coalesce(orderby_column_index::text, '-') || ':' || coalesce(orderby_asc::text, '-'),
+                                      ',' ORDER BY attname)
+                    FROM timescaledb_information.compression_settings
+                    WHERE hypertable_name = 'telemetry_event'
+                    """)).isEqualTo("event_time:-:1:false,instance_id:1:-:-");
+            Map<String, String> jobs = new HashMap<>();
+            try (ResultSet rs = st.executeQuery("""
+                    SELECT hypertable_name || ' ' || proc_name, coalesce(config->>'compress_after', config->>'drop_after',
+                           (config->>'start_offset') || '/' || (config->>'end_offset')) || ' every ' || schedule_interval
+                    FROM timescaledb_information.jobs WHERE proc_name LIKE 'policy_%'""")) {
+                while (rs.next()) {
+                    jobs.put(rs.getString(1), rs.getString(2));
+                }
+            }
+            String caggTable =
+                    "SELECT materialization_hypertable_name FROM timescaledb_information.continuous_aggregates"
+                            + " WHERE view_name = '%s'";
+            Map<String, String> hypertableOf = new HashMap<>();
+            for (String view : List.of("cagg_service_1m", "cagg_service_5m", "cagg_service_1h", "cagg_instance_1m")) {
+                hypertableOf.put(view, single(st, caggTable.formatted(view)));
+            }
+            assertThat(jobs)
+                    .containsEntry("telemetry_event policy_compression", "7 days every 12:00:00")
+                    .containsEntry("telemetry_event policy_retention", "90 days every 1 day")
+                    .containsEntry(
+                            hypertableOf.get("cagg_service_1m") + " policy_refresh_continuous_aggregate",
+                            "02:00:00/00:01:00 every 00:01:00")
+                    .containsEntry(hypertableOf.get("cagg_service_1m") + " policy_retention", "180 days every 1 day")
+                    .containsEntry(hypertableOf.get("cagg_instance_1m") + " policy_retention", "180 days every 1 day")
+                    .containsEntry(hypertableOf.get("cagg_service_1h") + " policy_retention", "2 years every 1 day");
+            assertThat(single(st, """
+                    SELECT string_agg(view_name || '=' || materialized_only, ',' ORDER BY view_name)
+                    FROM timescaledb_information.continuous_aggregates"""))
+                    .isEqualTo(
+                            "cagg_instance_1m=false,cagg_service_1h=false,cagg_service_1m=false,cagg_service_5m=false");
+        }
+    }
+
+    /** The hierarchy rolls up exactly: 1 h = sum of 5 min = sum of 1 min = the raw rows (sums, never averages). */
+    @Test
+    void continuousAggregatesRollUpExactly() throws Exception {
+        String service = "cagg-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant from = Instant.now().truncatedTo(ChronoUnit.HOURS).minus(Duration.ofHours(4));
+        Instant to = from.plus(Duration.ofHours(2));
+        try (Connection c = superuser();
+                Statement st = c.createStatement()) {
+            st.execute("""
+                    INSERT INTO telemetry_event SELECT
+                        timestamptz '%1$s' + n * interval '15 seconds', gen_random_uuid(), '%2$s-0' || (n %% 2), '%2$s',
+                        'prod', 'eu-west-1', now(), now(), n %% 50, 512, 1024, 0, 0, 0, 0, 10 + n %% 7, 1, n %% 3, 100 + n %% 40,
+                        0, (n %% 10) / 10.0, n %% 10 = 9, false, 'stub-0'
+                    FROM generate_series(0, 479) AS n""".formatted(from, service));
+            // real-time aggregation: visible in the 1-minute view before any refresh
+            String realTime = "SELECT sum(samples) FROM cagg_service_1m WHERE service_name = '%s'".formatted(service);
+            assertThat(single(st, realTime)).isEqualTo("480");
+
+            for (String view : List.of("cagg_service_1m", "cagg_instance_1m", "cagg_service_5m", "cagg_service_1h")) {
+                st.execute("CALL refresh_continuous_aggregate('%s', '%s', '%s')".formatted(view, from, to));
+            }
+            String raw = single(st, """
+                    SELECT count(*) || '|' || sum(cpu_usage_pct) || '|' || max(http_p95_ms) || '|' || sum(active_threads)
+                           || '|' || count(*) FILTER (WHERE is_anomaly) || '|' || round(sum(mem_used_bytes::float8 / mem_limit_bytes)::numeric, 6)
+                    FROM telemetry_event WHERE service_name = '%s'""".formatted(service));
+            String rollUp = """
+                    SELECT sum(samples) || '|' || sum(cpu_sum) || '|' || max(latency_max) || '|' || sum(threads_sum)
+                           || '|' || sum(anomaly_count) || '|' || round(sum(mem_ratio_sum)::numeric, 6)
+                    FROM %s WHERE service_name = '%s'""";
+            // n = 0..479: sum(n % 50) = 9 x 1225 + 435; max(100 + n % 40); sum(10 + n % 7) = 4800 + 68 x 21 + 6
+            assertThat(raw).isEqualTo("480|11460|139|6234|48|240.000000");
+            for (String view : List.of("cagg_service_1m", "cagg_service_5m", "cagg_service_1h", "cagg_instance_1m")) {
+                assertThat(single(st, rollUp.formatted(view, service))).as(view).isEqualTo(raw);
+            }
+            assertThat(single(st, "SELECT count(*) FROM cagg_service_1h WHERE service_name = '%s'".formatted(service)))
+                    .isEqualTo("2");
+            assertThat(single(
+                            st,
+                            "SELECT count(DISTINCT instance_id) FROM cagg_instance_1m WHERE service_name = '%s'"
+                                    .formatted(service)))
+                    .isEqualTo("2");
+            // an average is computed at query time: sum / samples (spec 8.4 design notes)
+            assertThat(single(st, """
+                    SELECT round((sum(cpu_sum) / sum(samples))::numeric, 4) FROM cagg_service_5m
+                    WHERE service_name = '%s' AND bucket = timestamptz '%s'""".formatted(service, from))).isEqualTo(single(st, """
+                            SELECT round(avg(cpu_usage_pct)::numeric, 4) FROM telemetry_event
+                            WHERE service_name = '%s' AND event_time < timestamptz '%s' + interval '5 minutes'""".formatted(service, from)));
+        }
+    }
+
+    /** A replay into a compressed chunk is still ignored: the writer stays idempotent after compression. */
+    @Test
+    void replaysIntoACompressedChunkAreIgnored() throws Exception {
+        String instance = "compressed-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant old = Instant.now().minus(Duration.ofDays(10)).truncatedTo(ChronoUnit.SECONDS);
+        List<ObjectNode> events = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            events.add(scored(instance, old.plusSeconds(15L * i)));
+        }
+        events.forEach(this::send);
+        producer.flush();
+        assertThat(waitFor(() -> rows(instance) == 20, 30)).isTrue();
+        try (Connection c = superuser();
+                Statement st = c.createStatement()) {
+            st.execute("""
+                    SELECT compress_chunk(ch, if_not_compressed => true)
+                    FROM show_chunks('telemetry_event', older_than => INTERVAL '7 days') AS ch""");
+            assertThat(single(st, """
+                    SELECT bool_and(is_compressed) FROM timescaledb_information.chunks
+                    WHERE hypertable_name = 'telemetry_event' AND range_end <= now() - INTERVAL '7 days'
+                      AND range_start <= timestamptz '%s' AND range_end > timestamptz '%s'""".formatted(old, old))).isEqualTo("t");
+        }
+        double duplicatesBefore = metric("analytics_rows_duplicate_total", "");
+        events.subList(0, 5).forEach(this::send);
+        producer.flush();
+        assertThat(waitFor(() -> metric("analytics_rows_duplicate_total", "") - duplicatesBefore >= 5, 30))
+                .isTrue();
+        assertThat(rows(instance)).isEqualTo(20);
+    }
+
     // ------------------------------------------------------------------ writing
+
+    @Autowired
+    org.springframework.core.env.Environment environment;
+
+    /** FR-ANA-01: batches of up to 500 events or 200 ms, one commit per batch after the database commit. */
+    @Test
+    void writerBatchesAreThoseOfFrAna01() {
+        assertThat(environment.getProperty("spring.kafka.consumer.max-poll-records"))
+                .isEqualTo("500");
+        assertThat(environment.getProperty("spring.kafka.consumer.fetch-max-wait"))
+                .isEqualTo("200ms");
+        assertThat(environment.getProperty("spring.kafka.listener.type")).isEqualTo("batch");
+        assertThat(environment.getProperty("spring.kafka.listener.ack-mode")).isEqualTo("batch");
+        assertThat(environment.getProperty("spring.kafka.consumer.enable-auto-commit"))
+                .isEqualTo("false");
+    }
 
     @Test
     void scoredEventsAreStoredOnceAndPoisonGoesToTheDlq(CapturedOutput output) throws Exception {
@@ -352,14 +493,15 @@ class AnalyticsIT {
     @Test
     void seriesEndpointStopsAt2000Points() throws Exception {
         String instance = "bulk-" + UUID.randomUUID().toString().substring(0, 8);
-        Instant base = Instant.parse("2026-01-01T00:00:00Z");
+        // recent data: the 90-day retention job (V2) may drop older chunks at any time
+        Instant base = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(Duration.ofDays(3));
         try (Connection c = superuser();
                 Statement st = c.createStatement()) {
             st.execute("""
                     INSERT INTO telemetry_event SELECT
-                        timestamptz '2026-01-01T00:00:00Z' + n * interval '15 seconds', gen_random_uuid(), '%s', 'bulk-api', 'prod', 'eu-west-1',
+                        timestamptz '%s' + n * interval '15 seconds', gen_random_uuid(), '%s', 'bulk-api', 'prod', 'eu-west-1',
                         now(), now(), n %% 100, 1, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, false, false, 'stub-0'
-                    FROM generate_series(0, 2099) AS n""".formatted(instance));
+                    FROM generate_series(0, 2099) AS n""".formatted(base, instance));
         }
         JsonNode body = http.getForObject(
                 "/api/v1/analytics/instances/{id}/series?metric=cpuUsagePercent&from={from}&to={to}",

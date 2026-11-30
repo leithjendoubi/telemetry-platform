@@ -361,7 +361,63 @@ def main() -> int:
         ]:
             c.true(r.name, r.ok, r.detail if not r.ok else "")
 
+    # 11. bulk loader (FR-ANA-05, week 6): a small offline dataset of earlier days, loaded twice
+    bulk_checks(c, env)
+
     return 0 if c.report() else 1
+
+
+def bulk_checks(c: Checks, env: dict[str, str]) -> None:
+    try:
+        import bulk_load
+    except ImportError as err:  # psycopg missing: see bench/requirements.txt
+        c.true("bulk load", False, f"not run: {err.name} missing")
+        return
+    import tempfile
+
+    start = (datetime.now(UTC) - timedelta(days=3)).date()  # before the live traffic, inside the retention
+    with tempfile.TemporaryDirectory() as tmp:
+        dataset = Path(tmp) / "smoke-bulk"
+        log(f"bulk load: generating 2 days from {start} (3 services x 4 instances)")
+        run(
+            [
+                sys.executable,
+                "-m",
+                "fleet_sim",
+                "generate",
+                "--out",
+                str(dataset),
+                "--start",
+                str(start),
+                "--days",
+                "2",
+                "--services",
+                "3",
+                "--instances",
+                "4",
+                "--format",
+                "parquet",
+            ],
+            cwd=ROOT / "simulator",
+            env=env,
+            timeout=300,
+        )
+        manifest = json.loads((dataset / "manifest.json").read_text(encoding="utf-8"))
+        rows = manifest["totals"]["rows"]
+        first = bulk_load.load(dataset, bulk_load.default_dsn(), log=log)
+        again = bulk_load.load(dataset, bulk_load.default_dsn(), log=log)
+    log(f"bulk load: {first.rows_per_second:,.0f} rows/s")
+    c.equal("bulk load: rows inserted", rows, first.inserted)
+    c.equal("bulk load: rows in table", rows, first.rows_in_table)
+    c.equal("bulk load again: nothing inserted (idempotent)", 0, again.inserted)
+    end = start + timedelta(days=2)
+    c.equal(
+        "bulk load: 1-hour aggregate = rows (hierarchy refreshed)",
+        rows,
+        int(
+            sql(f"SELECT coalesce(sum(samples), 0) FROM cagg_service_1h WHERE bucket >= '{start}' AND bucket < '{end}'")  # noqa: S608
+        ),
+    )
 
 
 if __name__ == "__main__":

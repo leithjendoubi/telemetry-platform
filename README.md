@@ -12,17 +12,20 @@ Section numbers like "spec 8.1" below refer to it.
 | Kafka (KRaft) + PostgreSQL/TimescaleDB with 3 logical databases, Docker Compose | done, runs on Windows | `infra/compose/` |
 | All Kafka topics of the event catalogue (spec 8.3) | done, 10 topics created | `infra/compose/kafka/create-topics.sh` |
 | Telemetry contract: JSON Schema v1.0 + valid/invalid examples, Kafka records of `telemetry.raw.v1` and `telemetry.scored.v1` | done, tested (Python and Java) | `libs/telemetry-contracts/` |
-| Fleet simulator v0 (normal traffic, offline + live mode) | done, tested | `simulator/` |
+| Fleet simulator v1: normal traffic + fault scenarios S1-S7, confounders B1-B5, ground-truth labels and `incidents.jsonl` (spec 9.1-9.2), offline + live mode | done, tested (week 6) | `simulator/`, ADR-0014 |
+| Ground-truth incident contract | done, tested | `libs/telemetry-contracts/schemas/ground-truth-incident.1.0.json` |
 | Ingestion gateway: validation, sanitisation, agent registry (API keys, revocation), rate limits, rejected topic, gzip, graceful shutdown, BlockHound | done, tested (week 4 + week 5 part A) | `services/ingestion-gateway/` |
 | Detection service, pass-through stub (raw -> scored, DLQ for poison records, probes, metrics, traces) | done, tested; the real model comes in weeks 9-13 | `services/detection-service/` |
 | Analytics service: writer into the TimescaleDB hypertable (spec 8.4, Flyway) + one query endpoint | done, tested (Stage 2 step 3) | `services/analytics-service/` |
+| Schema v1: compression, retention, continuous aggregates 1 min / 5 min / 1 h + per instance (FR-ANA-02) | done, tested (week 6) | `services/analytics-service/src/main/resources/db/migration/`, ADR-0015 |
+| Bulk loader with COPY (FR-ANA-05) | done, tested against the stack (week 6) | `bench/scripts/bulk_load.py`, ADR-0015 |
 | CI pipeline (spec 14.4 stages 1-6, smoke test included) + parent POM with quality plugins | done, all 6 stages green on GitHub Actions | `.github/workflows/ci.yml`, `pom.xml`, `config/` |
 | Observability: `/metrics` + JSON logs with trace IDs on every service, W3C traces over HTTP and Kafka (OpenTelemetry), profile `obs` with Tempo, Prometheus, Grafana and 2 provisioned dashboards | done, checked with live data (week 5 part B) | `infra/observability/`, ADR-0013 |
 | Acceptance tests AT-02, AT-03, AT-04 | pass against the running stack, inside the smoke test | `bench/scripts/acceptance.py` |
-| Data foundation (week 6), real detection model, alerting service, operator UI | **not started** | `services/` |
+| Dataset D1 generated and loaded, baselines, real detection model, alerting service, operator UI | **not started** | `services/` |
 
-Roadmap position: end of week 5 of spec 16.2. Next: week 6, data foundation (schema v1, bulk loader, simulator v1
-with the 7 fault scenarios and ground truth).
+Roadmap position: end of week 6 of spec 16.2. Next: week 7 (baseline B0, JMeter plans, benchmark rehearsal, generate
+D1 with its manifest).
 
 ## Quick start (PowerShell, from the repository root)
 
@@ -42,7 +45,7 @@ curl.exe "http://localhost:8082/api/v1/analytics/instances/checkout-api-01/serie
 
 # End-to-end smoke test: gate G1, AT-02..04, and with --obs the dashboards and one trace.
 # --clean DELETES the stack's data first.
-simulator\.venv\Scripts\python -m pip install -r bench\requirements.txt    # once: Kafka client for the trace check
+simulator\.venv\Scripts\python -m pip install -r bench\requirements.txt    # once: Kafka client (trace check), psycopg (bulk loader)
 simulator\.venv\Scripts\python bench\scripts\smoke_test.py --clean --obs
 
 # Stop
@@ -73,7 +76,9 @@ On Linux/CI the `Makefile` offers the same as targets (`make up`, `make smoke`, 
 | Week 5 observability (B1-B4) | On Windows, 2026-11-30, `smoke_test.py --clean --obs` from empty volumes: **68/68 checks**. The `/metrics` of gateway, detection and analytics each equal the reconciled 42,000; 2,000 sampled scored records keep the trace ID of their raw record with a new span ID; all 19 panel queries of the 2 dashboards return data through Grafana's API; one event followed in Tempo (HTTP POST, R2DBC agent lookup, Kafka publish, detection span; the analytics batch span links to it). Detection: 32 pytest tests, 88 % coverage. Planted bugs caught: readiness ignoring the subscription, the old traceparent forwarded. A real bug was found by the Tempo check (detection image without collector address) |
 | Acceptance tests AT-02..AT-04 | Same run, 17 checks: AT-02 202 body with codes, rejected topic +2, valid events stored; AT-03 401/401/403/403 and nothing published; AT-04 429 with Retry-After for a 1 request/s agent, neighbour unaffected. A planted fault (revoked agent set back to ACTIVE) made AT-03 fail. The gateway's integration tests cover the same rules (week 5 part A, ADR-0007 to ADR-0012) |
 | Week 5 in CI | GitHub Actions run 46454973816 (2026-11-30), all 6 stages green on a clean Linux runner, smoke test with `--obs` **68/68 checks** (incl. AT-02..04, dashboards, Tempo trace). The two runs before it failed before any test ran: Maven Central rate limits (HTTP 429, fixed by reworking the Maven cache) and a new HIGH CVE in the Python base image (patched, ADR-free: same pattern as the Java images) |
-| Makefile | Targets **not run and not updated for week 5** (no `make` on the Windows machine) |
+| Simulator v1 (week 6) | 2026-11-30, Windows: 113 pytest tests pass (1 expected skip). They check every incident record against the contract and its rules over D1's 10 days; label prevalence 1.49 % (spec 1.0-2.0 %); about 15 % self-healing; no overlap per instance, also across midnight; the first 60-s SLO breach within one sample of the recorded failure; self-healing incidents, normal traffic and confounders never breach; the signature of every scenario; B1 leaves latency and errors bit-identical; B5 rates; live delivery of late and duplicated events. Planted bugs caught: cross-midnight overlap, early breach, S6 CPU rising, B1 latency moving, a missing time-order rule, unknown config keys |
+| Schema v1 and bulk loader (week 6) | 2026-11-30: `AnalyticsIT` 12/12 against TimescaleDB 2.17.2 (policy values, exact roll-up through all 4 aggregates, real-time aggregation, replay into a compressed chunk skipped); planted `max(samples)` caught. Loader against the compose stack: 225,817 rows in 12.8 s (17,700 rows/s), reload inserts 0, aggregates = raw rows, old dataset refused by the retention guard, CSV and Parquet both load. Local smoke test `--clean --obs` **70/70** with 119 duplicated and 99 late deliveries (before the bulk-load step was added; that step was run on its own: 4/4, and its planted bug, a missing aggregate refresh, was caught) |
+| Makefile | Targets **not run and not updated since week 4** (no `make` on the Windows machine) |
 | Shell scripts | `bash -n` syntax check, and they ran successfully inside the containers |
 
 ## Things to know
@@ -90,4 +95,7 @@ On Linux/CI the `Makefile` offers the same as targets (`make up`, `make smoke`, 
 2. ~~Analytics writer (Spring Boot): consume, batch-insert into a TimescaleDB hypertable.~~ Done, see `services/analytics-service/README.md`.
 3. ~~A pass-through stub standing in for detection, then an end-to-end smoke test: simulator -> gateway -> Kafka -> database row -> query.~~ Done: `services/detection-service/`, `infra/compose/docker-compose.yml`, `bench/scripts/smoke_test.py`.
 
-**Week 5 (spec 16.2):** gateway hardening (ADR-0007 to ADR-0012) and the observability baseline (ADR-0013) are built and verified locally. Next: week 6, data foundation.
+**Week 5 (spec 16.2):** gateway hardening (ADR-0007 to ADR-0012) and the observability baseline (ADR-0013) are built and verified locally.
+
+**Week 6 (spec 16.2):** data foundation: simulator v1 with fault injection and ground truth (ADR-0014), schema v1 and
+the bulk loader (ADR-0015). Next: week 7.

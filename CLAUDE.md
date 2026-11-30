@@ -60,7 +60,10 @@ Key spec sections: 6.5 technology stack, 8.1 ingest contract, 8.2 query API, 8.3
 
 ## Current status
 
-**Next session (written 2026-11-30; start here).**
+**Next session (written 2026-11-30, evening; start here).**
+- Week 6 (data foundation) is built and verified locally: see "Week 6 plan" below. Check the CI run of the week-6
+  commit first (`gh run list`), then write a week-7 plan section (spec 16.2: baseline B0 (SRI), JMeter plans,
+  reconciliation scripts, benchmark rehearsal, generate D1 with manifest).
 - Week 5 is built and verified locally: B1 (detection), B2, B3, B4, C. `smoke_test.py --clean --obs` = 68/68 on
   Windows (reconciliation, metrics, traces, AT-02..04, all dashboard panels, one event in Tempo). README updated.
 - CI green for week 5: run 46454973816 (`4605116`), all 6 stages, CI smoke test `--obs` 68/68. Earlier red runs of
@@ -313,8 +316,19 @@ Steps:
 - W8 Bulk loader + test against TimescaleDB + CI step.
 - W9 README, ADRs (0014 simulator v1 and ground truth, 0015 schema v1 and bulk loader), CI green.
 
-Progress:
-- (none yet)
+Progress (all 2026-11-30):
+- W1-W3 done (`6c91c63`, CI green): contract + `fleet_sim.groundtruth`; YAML sections; `schedule.py`; label columns
+  and `incidents.jsonl`; D1 = 180 incidents/day -> 1.49 % positive.
+- W4-W5 done (`80157e4`): `faults.py` (breach at the recorded failure, tipping point), `confounders.py` (B1-B3), B5 in
+  `model.py`, live mode sends late/duplicate events, `--incidents-out`. Smoke test now expects rows = accepted -
+  duplicates; local `--clean --obs` 70/70. 113 simulator tests.
+- W6-W8 done: Flyway V2 (compression, retention) + V3 (4 continuous aggregates); `AnalyticsIT` 12/12 incl. roll-up,
+  real-time, compressed-chunk replay, FR-ANA-01 settings. `bench/scripts/bulk_load.py` (needs psycopg, now in
+  `bench/requirements.txt`): staging COPY + ON CONFLICT, refreshes the aggregates (policies never backfill old
+  ranges), refuses datasets older than the 90-day retention. Smoke step 11 = bulk load twice + 1-h aggregate check.
+- W9: ADR-0014, ADR-0015, README. **Remember for week 7:** generate D1 with a recent `--start` (retention), and
+  `fleet_sim generate` for 10 full days takes minutes and about 1 GB of Parquet: keep it out of Git (spec 9.1: DVC
+  or release assets).
 
 ## Stage 2 plan: walking skeleton (spec 16.2, week 4)
 Goal (gate G1): **simulator -> gateway -> Kafka -> pass-through stub -> analytics writer ->
