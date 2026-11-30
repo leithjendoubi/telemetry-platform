@@ -1,0 +1,26 @@
+# Benchmark resource envelope of spec 6.7 (requests = limits), identical for the platform and baseline B0
+# (spec 13.1: "Resource limits as in 6.7, identical for every run and for baselines"). Use it on top of the main file:
+#   docker compose -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.bench.yml \
+#     --profile core --profile bench --env-file .env up -d --wait
+# Spec 6.7 gives Kafka 2.0 vCPU / 3 GiB in total and TimescaleDB 2.0 vCPU / 6 GiB. On the 16 GB development machine
+# the sum (about 15 GiB of limits) only works because limits are ceilings, not reservations; the reference host of
+# spec 13.1 (32 GiB) is where the numbers count.
+services:
+  ingestion-gateway:
+    cpus: 2.0
+    mem_limit: 1g
+  detection-service:
+    cpus: 2.0
+    mem_limit: 2g
+  analytics-service:
+    cpus: 2.0
+    mem_limit: 2g
+  kafka:
+    cpus: 2.0
+    mem_limit: 3g
+  timescaledb:
+    cpus: 2.0
+    mem_limit: 6g
+  baseline-sri:
+    cpus: 2.0
+    mem_limit: 1g        # the same envelope as the gateway it is compared with (BM-05)

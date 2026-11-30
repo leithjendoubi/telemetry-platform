@@ -1,0 +1,70 @@
+spring:
+  application:
+    name: baseline-sri
+  threads:
+    virtual:
+      enabled: false                      # spec 13.3: platform threads (the platform's services use other models)
+  datasource:
+    # B0's own database (database per service): agent table + telemetry_event
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/baseline_db
+    username: ${BASELINE_DB_USER:baseline}
+    password: ${BASELINE_DB_PASSWORD:baseline_dev_only}    # local dev value from .env.example
+    hikari:
+      maximum-pool-size: 50               # enough connections for 200 request threads that mostly wait elsewhere
+  flyway:
+    # db/agent and db/dev-seed are the gateway's files (copied by pom.xml); db/migration is B0's telemetry_event
+    locations: classpath:db/agent,classpath:db/migration,${BASELINE_DB_SEED:classpath:db/dev-seed}
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: 8085
+  shutdown: graceful
+  tomcat:
+    threads:
+      max: 200                            # spec 13.3: Tomcat with 200 platform threads
+    accept-count: 1000
+
+logging:
+  structured:
+    format:
+      console: ecs
+    ecs:
+      service:
+        name: ${spring.application.name}
+        version: 0.1.0
+
+baseline:
+  detection-url: ${DETECTION_URL:http://localhost:8084}
+  detection-timeout: 2s
+  max-body-bytes: 262144
+  max-events: 100
+  max-event-age: 24h
+  max-clock-skew: 5m
+  agent-cache-ttl: 10s
+
+management:
+  endpoints:
+    web:
+      base-path: /
+      path-mapping:
+        prometheus: metrics
+        health: health
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        live:
+          include: livenessState
+        ready:
+          include: readinessState,db
+  metrics:
+    tags:
+      service: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true

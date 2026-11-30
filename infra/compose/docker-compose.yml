@@ -75,6 +75,8 @@ services:
       ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:-analytics_dev_only}
       ALERTING_DB_USER: ${ALERTING_DB_USER:-alerting}
       ALERTING_DB_PASSWORD: ${ALERTING_DB_PASSWORD:-alerting_dev_only}
+      BASELINE_DB_USER: ${BASELINE_DB_USER:-baseline}           # baseline B0 (profile bench)
+      BASELINE_DB_PASSWORD: ${BASELINE_DB_PASSWORD:-baseline_dev_only}
     volumes:
       - timescale-data:/var/lib/postgresql/data
       # Runs once, on the first start with an empty data volume
@@ -175,6 +177,35 @@ services:
       kafka-init:
         condition: service_completed_successfully
       timescaledb:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    stop_grace_period: 35s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- baseline B0 (profile bench, week 7)
+  # Synchronous reference implementation of spec 13.3 (ADR-0016). Needs detection (core) for POST /v1/predict.
+  # Start: ... --profile core --profile bench up -d --wait ; resource limits: docker-compose.bench.yml
+  baseline-sri:
+    build:
+      context: ../..
+      dockerfile: services/baseline-sri/Dockerfile
+    image: telemetry/baseline-sri:0.1.0
+    container_name: telemetry-baseline-sri
+    profiles: ["bench"]
+    ports:
+      - "${BASELINE_PORT:-8085}:8085"
+    environment:
+      POSTGRES_HOST: timescaledb
+      POSTGRES_PORT: "5432"
+      BASELINE_DB_USER: ${BASELINE_DB_USER:-baseline}
+      BASELINE_DB_PASSWORD: ${BASELINE_DB_PASSWORD:-baseline_dev_only}
+      DETECTION_URL: http://detection-service:8084
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      detection-service:
         condition: service_healthy
     read_only: true
     tmpfs:

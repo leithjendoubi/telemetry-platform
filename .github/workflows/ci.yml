@@ -142,7 +142,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [ingestion-gateway, detection-service, analytics-service]
+        service: [ingestion-gateway, detection-service, analytics-service, baseline-sri]
     steps:
       - uses: actions/checkout@v6
       - name: Build image

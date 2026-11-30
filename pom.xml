@@ -30,6 +30,7 @@
         <module>libs/telemetry-validation</module>
         <module>services/ingestion-gateway</module>
         <module>services/analytics-service</module>
+        <module>services/baseline-sri</module>
     </modules>
 
     <properties>
