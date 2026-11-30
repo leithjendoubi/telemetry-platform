@@ -121,10 +121,8 @@ def generate_dataset(
         say(f"{day.isoformat()}: wrote {rows:,} rows -> {rel.as_posix()}")
         model._cache.clear()  # free memory between days
 
-    incident_lines = [
-        json.dumps(record, separators=(",", ":")) for record in incident_records(model, start, days)
-    ]
-    incidents_text = "".join(line + "\n" for line in incident_lines)
+    records = incident_records(model, start, days)
+    incidents_sha = write_incidents(out / "incidents.jsonl", records)
     manifest = {
         "generator": {"name": "fleet_sim", "version": __version__, "modelVersion": MODEL_VERSION},
         "dataset": {
@@ -142,15 +140,11 @@ def generate_dataset(
             "labelPositive": positives,
             "labelExcluded": excluded,
             "labelPrevalence": positives / total_rows if total_rows else 0.0,
-            "incidents": len(incident_lines),
+            "incidents": len(records),
         },
         "columns": list(COLUMNS),
         "files": files,
-        "incidentsFile": {
-            "path": "incidents.jsonl",
-            "lines": len(incident_lines),
-            "sha256": hashlib.sha256(incidents_text.encode()).hexdigest(),
-        },
+        "incidentsFile": {"path": "incidents.jsonl", "lines": len(records), "sha256": incidents_sha},
         # Portable fingerprint of the DATA (independent of file format and writer versions).
         # Two runs with the same seed, config and numpy version must give the same value.
         "datasetContentSha256": hashlib.sha256("\n".join(day_digests).encode()).hexdigest(),
@@ -158,9 +152,6 @@ def generate_dataset(
         "environment": _environment(),
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    # newline="" keeps \n on Windows, so the file hash is the same on every OS
-    with open(out / "incidents.jsonl", "w", encoding="utf-8", newline="") as fh:
-        fh.write(incidents_text)
     digest = str(manifest["datasetContentSha256"])[:16]
     say(f"manifest written: {total_rows:,} rows, datasetContentSha256={digest}...")
     return manifest
@@ -173,14 +164,26 @@ def incident_records(model: FleetModel, start: date, days: int) -> list[dict]:
     its instances, even when some of them lie outside the dataset's time range.
     """
     first = (start - EPOCH).days
-    lo, hi = first * 86_400_000, (first + days) * 86_400_000
+    return incidents_between(model, first * 86_400_000, (first + days) * 86_400_000)
+
+
+def incidents_between(model: FleetModel, lo_ms: int, hi_ms: int) -> list[dict]:
+    """Records of the incidents with a window (incl. the 10-min buffer) touching [lo, hi), sorted."""
     found = []
-    for day_number in range(first - 1, first + days):
+    for day_number in range(lo_ms // 86_400_000 - 1, (hi_ms - 1) // 86_400_000 + 1):
         for inc in model.schedule.incidents(day_number):
-            if any(w.onset_ms < hi and w.blocked_until_ms >= lo for w in inc.windows):
+            if any(w.onset_ms < hi_ms and w.blocked_until_ms >= lo_ms for w in inc.windows):
                 found.append(inc.to_record(model.config))
     found.sort(key=lambda r: (r["onset"], r["incidentId"]))
     return found
+
+
+def write_incidents(path: str | Path, records: list[dict]) -> str:
+    """incidents.jsonl, one compact JSON object per line, LF endings on every OS. Returns its SHA-256."""
+    text = "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in records)
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 # ====================================================================== digests

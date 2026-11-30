@@ -1,4 +1,9 @@
-"""Fleet model: deterministic generation of NORMAL telemetry (v0).
+"""Fleet model: deterministic generation of fleet telemetry (v1: normal traffic + spec 9.1 events).
+
+The normal fleet below (B4: cycles and per-service baselines) is v0. v1 adds, in this order: benign
+confounders B1-B3 (confounders.py), fault incidents S1-S7 (schedule.py decides when, faults.py how), the
+ground-truth labels of spec 9.2, and B5 delivery noise (jitter, dropped, late and duplicated samples).
+With every rate at 0 (the code defaults of FleetConfig) the output is exactly v0.
 
 Design in one paragraph
 -----------------------
@@ -21,6 +26,8 @@ from datetime import UTC, datetime
 import numpy as np
 
 from .config import SERVICE_NAMES, FleetConfig
+from .confounders import ConfounderSchedule, apply_confounders, label_confounders
+from .faults import apply_incidents
 from .schedule import Labels, Schedule
 
 SECONDS_PER_DAY = 86_400
@@ -43,7 +50,8 @@ METRICS: tuple[tuple[str, str], ...] = (
 INTEGER_METRICS = {"memoryUsedBytes", "memoryLimitBytes", "activeThreadCount"}
 
 # Salts keep the random streams of different purposes independent of each other.
-_SALT_PROFILE, _SALT_INSTANCE, _SALT_DAY, _SALT_DROP, _SALT_IDS = 1, 2, 10, 11, 12
+_SALT_PROFILE, _SALT_INSTANCE, _SALT_DAY, _SALT_DROP, _SALT_IDS, _SALT_B5 = 1, 2, 10, 11, 12, 13
+MAX_DELAY_STEPS = 20  # B5: a late sample arrives at most 20 intervals (5 min) late
 
 
 @dataclass(frozen=True)
@@ -180,6 +188,7 @@ class FleetModel:
         self.config = config
         self.profiles: list[ServiceProfile] = [self._make_profile(i) for i in range(config.services)]
         self.schedule = Schedule(config)
+        self.confounders = ConfounderSchedule(config)
         self._cache: dict[tuple[int, int], ServiceDay] = {}
 
     # ---------------------------------------------------------------- profiles
@@ -246,9 +255,12 @@ class FleetModel:
 
         day_start_s = day_number * SECONDS_PER_DAY
         step_idx = np.arange(steps, dtype=np.int64)
-        ts_ms = (day_start_s + step_idx * cfg.interval_seconds)[None, :] * 1000 + p.instance_offset_ms[
-            :, None
-        ]
+        offset_ms = np.broadcast_to(p.instance_offset_ms[:, None], (n, steps))
+        b5 = np.random.default_rng(np.random.SeedSequence([cfg.seed, _SALT_B5, service_idx, day_number]))
+        if cfg.jitter_ms > 0:  # B5 sensor jitter; the sample stays inside its interval, so order is kept
+            jitter = b5.integers(-cfg.jitter_ms, cfg.jitter_ms + 1, size=(n, steps))
+            offset_ms = np.clip(offset_ms + jitter, 0, cfg.interval_seconds * 1000 - 1)
+        ts_ms = (day_start_s + step_idx * cfg.interval_seconds)[None, :] * 1000 + offset_ms
         hour = (ts_ms % (SECONDS_PER_DAY * 1000)) / 3_600_000.0  # UTC hour of day, (n, steps)
         weekday = (day_number + 3) % 7  # 1970-01-01 was a Thursday; Monday = 0
         weekend = p.weekend_factor if weekday >= 5 else 1.0
@@ -293,19 +305,37 @@ class FleetModel:
         disk_r = p.disk_read_base * (0.8 + 0.2 * load) * np.exp(0.40 * rng.standard_normal((n, steps)))
         disk_w = p.disk_write_base * (0.7 + 0.3 * load) * np.exp(0.30 * rng.standard_normal((n, steps)))
 
+        raw = {
+            "cpu": cpu,
+            "mem_ratio": mem_ratio,
+            "rps": rps,
+            "threads": threads,
+            "latency": latency,
+            "error": error,
+            "gc": gc,
+            "net_rx": net_rx,
+            "net_tx": net_tx,
+            "disk_r": disk_r,
+            "disk_w": disk_w,
+        }
+        # benign confounders B1-B3, then incidents S1-S7 (spec 9.1) change the metrics of what they hit
+        episodes = self.confounders.episodes_for(service_idx, day_number)
+        apply_confounders(raw, ts_ms, p, episodes)
+        apply_incidents(raw, ts_ms, p, self.schedule.windows_for(service_idx, day_number))
+
         metrics = {
-            "cpuUsagePercent": np.round(cpu, 2),
-            "memoryUsedBytes": (mem_ratio * p.mem_limit_bytes).astype(np.int64),
+            "cpuUsagePercent": np.round(np.clip(raw["cpu"], 0.0, 100.0), 2),
+            "memoryUsedBytes": (np.clip(raw["mem_ratio"], 0.01, 0.995) * p.mem_limit_bytes).astype(np.int64),
             "memoryLimitBytes": np.full((n, steps), p.mem_limit_bytes, dtype=np.int64),
-            "networkRxBytesPerSec": np.round(net_rx, 1),
-            "networkTxBytesPerSec": np.round(net_tx, 1),
-            "diskReadBytesPerSec": np.round(disk_r, 1),
-            "diskWriteBytesPerSec": np.round(disk_w, 1),
-            "activeThreadCount": threads.astype(np.int64),
-            "httpRequestsPerSec": np.round(rps, 3),
-            "httpErrorRatePercent": np.round(error, 3),
-            "httpLatencyP95Ms": np.round(latency, 1),
-            "gcPauseMsPerMin": np.round(gc, 1),
+            "networkRxBytesPerSec": np.round(np.maximum(raw["net_rx"], 0.0), 1),
+            "networkTxBytesPerSec": np.round(np.maximum(raw["net_tx"], 0.0), 1),
+            "diskReadBytesPerSec": np.round(np.maximum(raw["disk_r"], 0.0), 1),
+            "diskWriteBytesPerSec": np.round(np.maximum(raw["disk_w"], 0.0), 1),
+            "activeThreadCount": np.maximum(1.0, np.round(raw["threads"])).astype(np.int64),
+            "httpRequestsPerSec": np.round(np.maximum(raw["rps"], 0.0), 3),
+            "httpErrorRatePercent": np.round(np.clip(raw["error"], 0.0, 100.0), 3),
+            "httpLatencyP95Ms": np.round(np.maximum(raw["latency"], 1.0), 1),
+            "gcPauseMsPerMin": np.round(np.maximum(raw["gc"], 0.0), 1),
         }
 
         if cfg.drop_rate > 0.0:
@@ -317,8 +347,14 @@ class FleetModel:
             keep = np.ones((n, steps), dtype=bool)
 
         labels = self.schedule.labels(service_idx, day_number, ts_ms)
-        delay_ms = np.zeros((n, steps), dtype=np.int32)
-        duplicate = np.zeros((n, steps), dtype=bool)
+        label_confounders(labels, ts_ms, episodes)
+
+        # B5 delivery noise: a sample is either on time, late (1-20 intervals) or delivered twice
+        u = b5.random((n, steps))
+        late = u < cfg.late_rate
+        duplicate = (u >= cfg.late_rate) & (u < cfg.late_rate + cfg.duplicate_rate)
+        delay_steps = np.where(late, b5.integers(1, MAX_DELAY_STEPS + 1, size=(n, steps)), 0)
+        delay_ms = (delay_steps * cfg.interval_seconds * 1000).astype(np.int32)
         return ServiceDay(p, cfg, day_number, ts_ms, metrics, keep, labels, delay_ms, duplicate)
 
 

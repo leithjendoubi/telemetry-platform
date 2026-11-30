@@ -52,7 +52,9 @@ def _read(topic: str, limit: int, bootstrap: str) -> dict[str, str | None]:
             if m.error() or value is None:
                 continue
             tp = dict(m.headers() or []).get("traceparent")
-            out[json.loads(value)["eventId"]] = tp.decode() if isinstance(tp, bytes) else tp
+            # first copy only: an agent may send an event twice (B5); both copies share a partition (same
+            # key), so the first raw copy and the first scored copy are the same delivery
+            out.setdefault(json.loads(value)["eventId"], tp.decode() if isinstance(tp, bytes) else tp)
     consumer.close()
     return out
 

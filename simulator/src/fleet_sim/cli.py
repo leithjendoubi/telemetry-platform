@@ -12,7 +12,7 @@ from . import __version__
 from .config import ConfigError, FleetConfig
 from .live import LiveRunner
 from .model import FleetModel
-from .offline import OutputError, generate_dataset
+from .offline import OutputError, generate_dataset, incidents_between, write_incidents
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "default.yaml"
 
@@ -93,6 +93,11 @@ def _cmd_live(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         runner.stop()
         print("stopped: " + runner.stats.summary())
+    if args.incidents_out and runner.window_ms is not None:
+        records = incidents_between(runner.model, *runner.window_ms)
+        write_incidents(args.incidents_out, records)
+        print(f"ground truth: {len(records)} incidents -> {args.incidents_out}", flush=True)
+    print(runner.stats.summary(), flush=True)  # last line: read by bench/scripts/smoke_test.py
     return 0 if runner.stats.failed_batches == 0 else 1
 
 
@@ -121,6 +126,7 @@ def build_parser() -> argparse.ArgumentParser:
     lv.add_argument("--duration", type=float, help="seconds of REAL time to run (required if speed > 1)")
     lv.add_argument("--workers", type=int, default=16, help="parallel HTTP connections")
     lv.add_argument("--max-retries", type=int, default=5)
+    lv.add_argument("--incidents-out", help="write the ground truth (JSONL) of the run's time window here")
     lv.set_defaults(func=_cmd_live)
     return parser
 

@@ -33,7 +33,9 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from .model import SECONDS_PER_DAY, FleetModel, iso_ms
+import numpy as np
+
+from .model import MAX_DELAY_STEPS, FleetModel, ServiceDay, iso_ms
 
 MAX_COMPRESSED_WINDOW_S = 23 * 3600
 RETRYABLE = {429, 503}
@@ -48,6 +50,8 @@ class LiveStats:
     rejected: int = 0
     retries: int = 0
     failed_batches: int = 0
+    late: int = 0  # B5: events of an earlier interval, accepted in a later batch
+    duplicates: int = 0  # B5: second copies accepted (the database keeps one: rows = accepted - duplicates)
     status_counts: Counter = field(default_factory=Counter)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
@@ -65,7 +69,7 @@ class LiveStats:
         return (
             f"batches={self.batches_sent} events={self.events_sent} accepted={self.accepted} "
             f"rejected={self.rejected} retries={self.retries} failed_batches={self.failed_batches} "
-            f"http_status=[{statuses}]"
+            f"late={self.late} duplicates={self.duplicates} http_status=[{statuses}]"
         )
 
 
@@ -102,27 +106,59 @@ class LiveRunner:
         self.stats = LiveStats()
         self._rng = random.Random(model.config.seed if batch_seed is None else batch_seed)
         self._stop = threading.Event()
+        self._first_step: int | None = None  # first interval of the run (set by run)
+        self._extras: dict[str, tuple[int, int]] = {}  # batchId -> (late, duplicates) inside it
+        self.window_ms: tuple[int, int] | None = None  # virtual time covered by the last run
 
     def stop(self) -> None:
         self._stop.set()
 
     # ---------------------------------------------------------------- batches
+    def _at(self, service_idx: int, global_step: int) -> tuple[ServiceDay, int]:
+        """Service-day and step of a global interval number (intervals since 1970-01-01)."""
+        day, step = divmod(global_step, self.cfg.steps_per_day)
+        return self.model.service_day(service_idx, day), step
+
+    def _sent_in_run(self, global_step: int) -> bool:
+        """Was this interval's batch part of this run? (Late and repeated samples of earlier ones are not.)"""
+        return self._first_step is None or global_step >= self._first_step
+
     def build_batch(self, service_idx: int, tick_start_s: int) -> dict | None:
-        """The batch an agent sends at the END of the interval [tick_start_s, tick_start_s + interval)."""
-        cfg = self.cfg
-        day = tick_start_s // SECONDS_PER_DAY
-        step = (tick_start_s - day * SECONDS_PER_DAY) // cfg.interval_seconds
-        sd = self.model.service_day(service_idx, day)
-        events = []
-        for inst in range(cfg.instances_per_service):
-            event = sd.event_at(inst, step)
-            if event is not None:
-                events.append(event)
+        """The batch an agent sends at the END of the interval [tick_start_s, tick_start_s + interval).
+
+        It holds the instances' samples of this interval that are on time, plus (B5) samples of earlier
+        intervals that arrive late now, plus a second copy of the previous interval's duplicated samples.
+        """
+        cfg, interval_ms = self.cfg, self.cfg.interval_seconds * 1000
+        now = tick_start_s // cfg.interval_seconds
+        sd, step = self._at(service_idx, now)
+        events = [
+            e
+            for inst in range(cfg.instances_per_service)
+            if sd.delay_ms[inst, step] == 0 and (e := sd.event_at(inst, step)) is not None
+        ]
+        late = repeats = 0
+        for k in range(1, MAX_DELAY_STEPS + 1):
+            if not self._sent_in_run(now - k):
+                break
+            sd_k, step_k = self._at(service_idx, now - k)
+            for inst in np.flatnonzero(sd_k.delay_ms[:, step_k] == k * interval_ms):
+                if (e := sd_k.event_at(int(inst), step_k)) is not None:
+                    events.append(e)
+                    late += 1
+        if self._sent_in_run(now - 1):
+            sd_d, step_d = self._at(service_idx, now - 1)
+            for inst in np.flatnonzero(sd_d.duplicate[:, step_d]):
+                if (e := sd_d.event_at(int(inst), step_d)) is not None:
+                    events.append(e)
+                    repeats += 1
         if not events:
             return None
+        batch_id = str(uuid.UUID(int=self._rng.getrandbits(128), version=4))
+        self._extras[batch_id] = (late, repeats)
         return {
             "schemaVersion": "1.0",
-            "batchId": str(uuid.UUID(int=self._rng.getrandbits(128), version=4)),
+            "batchId": batch_id,
             "agent": {
                 "agentId": cfg.agent_id(service_idx),
                 "agentVersion": cfg.agent_version,
@@ -157,6 +193,7 @@ class LiveRunner:
     def send_batch(self, service_idx: int, batch: dict) -> None:
         body = json.dumps(batch, separators=(",", ":")).encode("utf-8")
         api_key = self.cfg.api_key(service_idx)
+        late, repeats = self._extras.pop(batch["batchId"], (0, 0))
         attempt = 0
         while True:
             status, retry_after, payload = self._post(api_key, body)
@@ -167,6 +204,8 @@ class LiveRunner:
                     events_sent=len(batch["events"]),
                     accepted=int((payload or {}).get("accepted", 0)),
                     rejected=int((payload or {}).get("rejected", 0)),
+                    late=late,
+                    duplicates=repeats,
                 )
                 return
             if status in RETRYABLE or status == 0:
@@ -193,6 +232,7 @@ class LiveRunner:
         virtual_start = wall_start - (window if self.speed > 1 and window is not None else 0.0)
         virtual_end = None if window is None else virtual_start + window
         tick_start = math.floor(virtual_start / interval) * interval
+        self._first_step = tick_start // interval
 
         self.log(
             f"live run: {cfg.services} agents, {cfg.instances} instances, speed x{self.speed:g}, "
@@ -215,6 +255,7 @@ class LiveRunner:
                 for future in futures:
                     future.result()
                 tick_start = tick_end
+        self.window_ms = (self._first_step * interval * 1000, int(tick_start) * 1000)
         self.log("live run finished: " + self.stats.summary())
         return self.stats
 
