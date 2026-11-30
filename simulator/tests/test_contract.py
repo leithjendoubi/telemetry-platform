@@ -330,6 +330,69 @@ class GroundTruthIncidentContractTests(unittest.TestCase):
         self.assertEqual(schema["properties"]["scenarioName"]["enum"], [s.name for s in SCENARIOS.values()])
 
 
+class DetectionOpenApiContractTests(unittest.TestCase):
+    """POST /v1/predict (spec 8.2, FR-DET-05): valid OpenAPI 3.1, reusing the event and prediction."""
+
+    @classmethod
+    def setUpClass(cls):
+        from openapi_spec_validator.readers import read_from_filename
+
+        cls.spec, cls.base_uri = read_from_filename(str(helpers.DETECTION_OPENAPI_PATH))
+
+    def resolved(self, name):
+        """A component schema with its references into libs/telemetry-contracts/schemas inlined."""
+        doc = json.loads(json.dumps(self.spec["components"]["schemas"][name]))
+        batch = helpers.load_json(helpers.SCHEMA_PATH)
+        scored = helpers.load_json(helpers.SCORED_EVENT_SCHEMA_PATH)
+
+        def inline(node):
+            if isinstance(node, dict):
+                ref = node.get("$ref", "")
+                if ref == "../schemas/telemetry-batch.1.0.json#/$defs/event":
+                    return {"$ref": "#/$defs/event"}
+                if ref == "../schemas/telemetry-scored-event.1.0.json#/properties/prediction":
+                    return scored["properties"]["prediction"]
+                return {k: inline(v) for k, v in node.items()}
+            if isinstance(node, list):
+                return [inline(v) for v in node]
+            return node
+
+        out = inline(doc)
+        out["$defs"] = batch["$defs"]
+        return out
+
+    def test_document_is_valid_openapi_3_1(self):
+        from openapi_spec_validator import OpenAPIV31SpecValidator
+
+        errors = list(OpenAPIV31SpecValidator(self.spec, base_uri=self.base_uri).iter_errors())
+        self.assertEqual([e.message for e in errors], [])
+
+    def test_request_takes_1_to_100_events_of_the_ingest_contract(self):
+        from jsonschema import Draft202012Validator, FormatChecker
+
+        validator = Draft202012Validator(self.resolved("PredictRequest"), format_checker=FormatChecker())
+        event = helpers.load_json(helpers.VALID_EXAMPLE)["events"][0]
+        self.assertEqual(list(validator.iter_errors({"events": [event] * 100})), [])
+        self.assertTrue(list(validator.iter_errors({"events": [event] * 101})))
+        self.assertTrue(list(validator.iter_errors({"events": []})))
+        broken = json.loads(json.dumps(event))
+        broken["metrics"]["cpuUsagePercent"] = 150
+        self.assertTrue(list(validator.iter_errors({"events": [broken]})))
+
+    def test_response_carries_the_prediction_of_the_scored_record(self):
+        from jsonschema import Draft202012Validator, FormatChecker
+
+        validator = Draft202012Validator(self.resolved("PredictResponse"), format_checker=FormatChecker())
+        prediction = helpers.load_json(helpers.SCORED_EVENT_EXAMPLE)["prediction"]
+        good = {
+            "scoredAt": "2026-11-30T12:00:00.000Z",
+            "predictions": [{"eventId": "0192f3a4-5b6c-7d8e-9f01-23456789abcd", "prediction": prediction}],
+        }
+        self.assertEqual(list(validator.iter_errors(good)), [])
+        good["predictions"][0]["prediction"] = dict(prediction, probability=2.0)
+        self.assertTrue(list(validator.iter_errors(good)))
+
+
 class AnalyticsOpenApiContractTests(unittest.TestCase):
     """The query API contract (spec 8.2) must be valid OpenAPI 3.1 (spec 14.4 stage 1)."""
 

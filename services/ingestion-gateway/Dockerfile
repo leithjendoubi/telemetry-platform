@@ -8,6 +8,12 @@ FROM maven:3.9.16-eclipse-temurin-21 AS build
 WORKDIR /src
 COPY pom.xml pom.xml
 COPY libs/telemetry-contracts libs/telemetry-contracts
+# parent POM and shared validation module (ADR-0016): installed into the build's local repository first (-DskipTests, not
+# maven.test.skip: the gateway also needs the module's test-jar to resolve its dependencies)
+COPY libs/telemetry-validation libs/telemetry-validation
+RUN --mount=type=cache,target=/root/.m2 mvn -B -q -N install \
+ && mvn -B -q -f libs/telemetry-validation/pom.xml install -DskipTests \
+    -Djacoco.skip=true -Dcheckstyle.skip=true
 COPY services/ingestion-gateway/pom.xml services/ingestion-gateway/pom.xml
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q -f services/ingestion-gateway/pom.xml dependency:go-offline
 COPY services/ingestion-gateway/src services/ingestion-gateway/src

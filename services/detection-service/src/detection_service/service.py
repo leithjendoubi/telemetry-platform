@@ -21,6 +21,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from confluent_kafka import Consumer, KafkaError, KafkaException, Message, Producer, TopicPartition
 from opentelemetry import trace
@@ -35,7 +36,9 @@ from .scoring import (
     STUB_FEATURE_SET_VERSION,
     STUB_MODEL_VERSION,
     PoisonRecord,
+    handle_predict,
     iso_ms,
+    load_predict_validator,
     load_validator,
     parse_raw,
     score,
@@ -98,6 +101,7 @@ class DetectionStub:
         self.metrics = DetectionMetrics(STUB_MODEL_VERSION, STUB_FEATURE_SET_VERSION)
         self.health = LoopHealth()
         self.validator = load_validator(settings.contracts_dir, RAW_SCHEMA)
+        self.predict_validator = load_predict_validator(settings.contracts_dir)
         self.consumer = Consumer(
             {
                 "bootstrap.servers": settings.bootstrap_servers,
@@ -125,6 +129,13 @@ class DetectionStub:
         self._reset_batch_counts()
 
     # ------------------------------------------------------------------ main loop
+    def predict_http(self, body: bytes) -> tuple[int, dict[str, Any]]:
+        """POST /v1/predict (FR-DET-05): the consumer's scoring function, timed as LAT-INF (BM-08)."""
+        started = time.perf_counter()
+        status, answer = handle_predict(body, self.predict_validator, self.clock())
+        self.metrics.predict_timer(status).observe(time.perf_counter() - started)
+        return status, answer
+
     def run(self, stop: threading.Event) -> Stats:
         s = self.settings
         self.consumer.subscribe([s.input_topic])

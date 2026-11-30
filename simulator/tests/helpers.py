@@ -28,6 +28,7 @@ INCIDENT_SCHEMA_PATH = CONTRACTS / "schemas" / "ground-truth-incident.1.0.json"
 INCIDENT_EXAMPLE = CONTRACTS / "examples" / "ground-truth-incident.json"
 CONTRACTS_README = CONTRACTS / "README.md"
 ANALYTICS_OPENAPI_PATH = CONTRACTS / "openapi" / "analytics-api.yaml"
+DETECTION_OPENAPI_PATH = CONTRACTS / "openapi" / "detection-api.yaml"
 DEFAULT_CONFIG = SIM_DIR / "configs" / "default.yaml"
 
 ISO_MS = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")

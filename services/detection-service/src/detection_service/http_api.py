@@ -1,4 +1,5 @@
-"""Small HTTP server for probes and Prometheus (spec 8.2: /health/live, /health/ready, /metrics).
+"""Small HTTP server: probes, Prometheus and synchronous scoring (spec 8.2: /health/live, /health/ready,
+/metrics, POST /v1/predict of libs/telemetry-contracts/openapi/detection-api.yaml).
 
 Standard library only (ThreadingHTTPServer in a daemon thread), so the consume loop stays a plain loop.
 Answers follow the Spring services: {"status":"UP"} with 200, {"status":"DOWN"} with 503.
@@ -14,8 +15,11 @@ import threading
 import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
+
+MAX_BODY = 256 * 1024  # same limit as the ingest API (FR-ING-08)
 
 
 class LoopHealth:
@@ -37,7 +41,13 @@ class LoopHealth:
         return self.live() and self.subscribed
 
 
-def _handler(health: LoopHealth, registry: CollectorRegistry) -> type[BaseHTTPRequestHandler]:
+# body -> (status, JSON body); see scoring.handle_predict
+PredictHandler = Callable[[bytes], tuple[int, dict[str, Any]]]
+
+
+def _handler(
+    health: LoopHealth, registry: CollectorRegistry, predict: PredictHandler | None
+) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         server_version = "detection-service"
         sys_version = ""
@@ -53,6 +63,22 @@ def _handler(health: LoopHealth, registry: CollectorRegistry) -> type[BaseHTTPRe
             else:
                 self._send(404, b'{"status":404,"title":"Not Found"}', "application/problem+json")
 
+        def do_POST(self) -> None:
+            if self.path.split("?", 1)[0] != "/v1/predict" or predict is None:
+                self._send(404, b'{"status":404,"title":"Not Found"}', "application/problem+json")
+                return
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_BODY:
+                self.close_connection = True  # do not read a body that will be refused
+                status, answer = (
+                    413,
+                    {"status": 413, "title": "Payload Too Large", "detail": f"over {MAX_BODY} bytes"},
+                )
+            else:
+                status, answer = predict(self.rfile.read(length))
+            kind = "application/json" if status == 200 else "application/problem+json"
+            self._send(status, json.dumps(answer, separators=(",", ":")).encode(), kind)
+
         def _send(self, status: int, body: bytes, content_type: str) -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
@@ -67,8 +93,15 @@ def _handler(health: LoopHealth, registry: CollectorRegistry) -> type[BaseHTTPRe
 
 
 class HttpApi:
-    def __init__(self, host: str, port: int, health: LoopHealth, registry: CollectorRegistry) -> None:
-        self.server = ThreadingHTTPServer((host, port), _handler(health, registry))
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        health: LoopHealth,
+        registry: CollectorRegistry,
+        predict: PredictHandler | None = None,
+    ) -> None:
+        self.server = ThreadingHTTPServer((host, port), _handler(health, registry, predict))
         self.server.daemon_threads = True
         self._thread = threading.Thread(target=self.server.serve_forever, name="http", daemon=True)
 

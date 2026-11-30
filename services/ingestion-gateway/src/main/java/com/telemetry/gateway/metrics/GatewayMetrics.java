@@ -1,8 +1,8 @@
 package com.telemetry.gateway.metrics;
 
 import com.telemetry.gateway.ratelimit.InFlightLimiter;
-import com.telemetry.gateway.validation.RejectionCode;
-import com.telemetry.gateway.validation.ValidationOutcome.Rejection;
+import com.telemetry.validation.RejectionCode;
+import com.telemetry.validation.ValidationOutcome.Rejection;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;

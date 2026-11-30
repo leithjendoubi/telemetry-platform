@@ -1,8 +1,8 @@
-package com.telemetry.gateway.validation;
+package com.telemetry.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.telemetry.gateway.validation.ValidationOutcome.Rejection;
+import com.telemetry.validation.ValidationOutcome.Rejection;
 import org.junit.jupiter.api.Test;
 
 /** The rejection message is capped at the 1000 characters of telemetry-rejected-event.1.0.json. */

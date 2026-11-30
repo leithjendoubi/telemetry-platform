@@ -62,6 +62,13 @@ class DetectionMetrics:
             buckets=(0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30, 60, 300),
             registry=r,
         ).labels(SERVICE)
+        self._predict = Histogram(
+            "detection_predict_duration_seconds",
+            "POST /v1/predict, request to response inside the service (LAT-INF of spec 4.3)",
+            ["service", "status"],
+            buckets=(0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.5, 1),
+            registry=r,
+        )
         self.lag = Gauge(
             "detection_consumer_lag_records",
             "Records not yet consumed, summed over the assigned partitions",
@@ -74,3 +81,6 @@ class DetectionMetrics:
             ["service", "model_version", "feature_set_version"],
             registry=r,
         ).labels(SERVICE, model_version, feature_set_version).set(1)
+
+    def predict_timer(self, status: int) -> Histogram:
+        return self._predict.labels(SERVICE, str(status))

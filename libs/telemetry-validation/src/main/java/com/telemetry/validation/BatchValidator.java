@@ -1,4 +1,4 @@
-package com.telemetry.gateway.validation;
+package com.telemetry.validation;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -10,10 +10,10 @@ import com.networknt.schema.PathType;
 import com.networknt.schema.SchemaValidatorsConfig;
 import com.networknt.schema.SpecVersion;
 import com.networknt.schema.ValidationMessage;
-import com.telemetry.gateway.validation.ValidationOutcome.AcceptedEvent;
-import com.telemetry.gateway.validation.ValidationOutcome.Checked;
-import com.telemetry.gateway.validation.ValidationOutcome.EnvelopeInvalid;
-import com.telemetry.gateway.validation.ValidationOutcome.Rejection;
+import com.telemetry.validation.ValidationOutcome.AcceptedEvent;
+import com.telemetry.validation.ValidationOutcome.Checked;
+import com.telemetry.validation.ValidationOutcome.EnvelopeInvalid;
+import com.telemetry.validation.ValidationOutcome.Rejection;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;

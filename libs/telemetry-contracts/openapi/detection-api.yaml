@@ -1,0 +1,85 @@
+openapi: 3.1.0
+info:
+  title: Detection service, synchronous scoring API
+  version: 1.0.0
+  description: >
+    Spec 8.2 and FR-DET-05: POST /v1/predict scores up to 100 events with the same code path as the Kafka
+    consumer (internal; used by baseline B0 of spec 13.3 and by the LAT-INF benchmark BM-08). The events have the
+    shape of the ingest contract (telemetry-batch.1.0.json, $defs/event). GET /v1/model and model activation follow
+    with the real model (week 11).
+servers:
+  - url: http://localhost:8084
+paths:
+  /v1/predict:
+    post:
+      operationId: predict
+      summary: Score up to 100 events synchronously
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PredictRequest"
+      responses:
+        "200":
+          description: One prediction per event, in request order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PredictResponse"
+        "400":
+          description: Body is not JSON or breaks the request schema
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "413":
+          description: Body larger than 256 KiB
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+components:
+  schemas:
+    PredictRequest:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "../schemas/telemetry-batch.1.0.json#/$defs/event"
+    PredictResponse:
+      type: object
+      additionalProperties: false
+      required: [predictions, scoredAt]
+      properties:
+        scoredAt:
+          type: string
+          format: date-time
+        predictions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [eventId, prediction]
+            properties:
+              eventId:
+                type: string
+                format: uuid
+              prediction:
+                $ref: "../schemas/telemetry-scored-event.1.0.json#/properties/prediction"
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      required: [status, title]
+      properties:
+        status:
+          type: integer
+        title:
+          type: string
+        detail:
+          type: string
