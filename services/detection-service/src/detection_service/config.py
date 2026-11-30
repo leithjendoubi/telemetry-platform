@@ -29,7 +29,9 @@ class Settings:
     flush_timeout_s: float = 30.0
     stats_interval_s: float = 10.0
     contracts_dir: Path = field(default_factory=_default_contracts_dir)
-    heartbeat_file: Path | None = None  # touched on every loop pass; the Docker HEALTHCHECK reads its age
+    heartbeat_file: Path | None = None  # touched on every loop pass (optional; probes now use HTTP)
+    http_host: str = "0.0.0.0"  # noqa: S104 - container port; compose publishes it on localhost only
+    http_port: int = 8084  # /health/live, /health/ready, /metrics (spec 8.2); 0 = no HTTP server
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -49,4 +51,6 @@ class Settings:
             heartbeat_file=Path(env["DETECTION_HEARTBEAT_FILE"])
             if env.get("DETECTION_HEARTBEAT_FILE")
             else None,
+            http_host=env.get("DETECTION_HTTP_HOST", d.http_host),
+            http_port=int(env.get("DETECTION_HTTP_PORT", d.http_port)),
         )

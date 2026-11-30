@@ -18,9 +18,10 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     CONTRACTS_DIR=/app/contracts \
-    DETECTION_HEARTBEAT_FILE=/tmp/heartbeat
+    DETECTION_HTTP_PORT=8084
 USER 10001
-# healthy = the consume loop touched the heartbeat file within the last 30 s (the stub has no HTTP port)
+EXPOSE 8084
+# healthy = /health/ready answers 200: the consume loop turned within the last 30 s and has subscribed
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
-  CMD ["python", "-c", "import os, sys, time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/heartbeat') < 30 else 1)"]
+  CMD ["python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8084/health/ready', timeout=2).status == 200 else 1)"]
 ENTRYPOINT ["python", "-m", "detection_service"]

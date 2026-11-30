@@ -47,6 +47,7 @@ DB = "telemetry-timescaledb"
 KAFKA_BIN = "/opt/kafka/bin"
 GATEWAY = "http://localhost:8081"
 ANALYTICS = "http://localhost:8082"
+DETECTION = "http://localhost:8084"
 
 
 # ---------------------------------------------------------------- small helpers
@@ -282,6 +283,7 @@ def main() -> int:
     # 6. health of the services
     c.equal("gateway /health/ready", "UP", http_json(f"{GATEWAY}/health/ready")["status"])
     c.equal("analytics /health/ready", "UP", http_json(f"{ANALYTICS}/health/ready")["status"])
+    c.equal("detection /health/ready", "UP", http_json(f"{DETECTION}/health/ready")["status"])
     c.equal("detection container health", "healthy", container_health("telemetry-detection-service"))
 
     # 7. metrics (FR-ING-09): the gateway counted exactly what it accepted, in the real container
@@ -289,6 +291,20 @@ def main() -> int:
         "gateway /metrics events accepted",
         float(accepted),
         prometheus_value(f"{GATEWAY}/metrics", 'gateway_events_accepted_total{service="ingestion-gateway"}'),
+    )
+    c.equal(
+        "detection /metrics events scored",
+        float(accepted),
+        prometheus_value(
+            f"{DETECTION}/metrics", 'detection_events_scored_total{service="detection-service"}'
+        ),
+    )
+    c.equal(
+        "analytics /metrics rows inserted",
+        float(rows),
+        prometheus_value(
+            f"{ANALYTICS}/metrics", 'analytics_rows_inserted_total{service="analytics-service"}'
+        ),
     )
 
     return 0 if c.report() else 1

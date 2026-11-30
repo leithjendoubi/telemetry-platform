@@ -175,6 +175,15 @@ def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
     assert heartbeat.is_file() and time.time() - heartbeat.stat().st_mtime < 30, (
         "loop touches the heartbeat file"
     )
+    # /metrics counts exactly the committed work (spec 12.2)
+    m = stub.metrics
+    assert m.consumed._value.get() == n + 1
+    assert m.scored._value.get() == n
+    assert m.dead_lettered._value.get() == 1
+    assert m.positive._value.get() == 0
+    assert m.stage["score"]._sum.get() > 0
+    assert m.batch_size._sum.get() == n + 1
+    assert stub.health.subscribed
 
     scored = read_all(topics["output"], n)
     assert len(scored) == n, "exactly one scored record per valid raw record"
@@ -207,6 +216,22 @@ def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
     assert box2["stats"].consumed == 0
 
 
+def test_consumer_lag_metric_counts_the_records_not_yet_consumed(topics, raw_example):
+    produce_raw(topics["input"], raw_example, 10, poison=False)
+    stub = DetectionStub(settings_for(topics))
+    try:
+        stub.consumer.subscribe([topics["input"]])
+        got: list = []
+        deadline = time.monotonic() + 20
+        while len(got) < 4 and time.monotonic() < deadline:
+            got += [m for m in stub.consumer.consume(num_messages=4 - len(got), timeout=0.5) if not m.error()]
+        assert len(got) == 4
+        stub.update_lag()
+        assert stub.metrics.lag._value.get() == 6
+    finally:
+        stub.close()
+
+
 def test_output_refused_means_no_commit(topics, raw_example):
     """If Kafka refuses the outputs, the stub stops WITHOUT committing, so the inputs are read again later."""
     produce_raw(topics["input"], raw_example, 10, poison=False)
@@ -216,5 +241,6 @@ def test_output_refused_means_no_commit(topics, raw_example):
     thread.join(60)
     stop.set()
     assert isinstance(box.get("error"), DeliveryFailed)
+    assert stub.metrics.scored._value.get() == 0, "/metrics must not count work that was not committed"
     assert wait_for(lambda: committed_total(settings) >= 0), "group coordinator never became ready"
     assert committed_total(settings) == 0

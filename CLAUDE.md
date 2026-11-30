@@ -255,6 +255,14 @@ Progress:
   JSON logs (ECS, Boot 3.5 writes nested objects: `log.level` is `{"log":{"level":...}}`). Tests need
   `@AutoConfigureObservability` to see `/metrics`. Smoke test checks `gateway_events_accepted_total` = accepted.
   ArchUnit caught an api<->config cycle (GatewayMetrics moved to its own package). Next: B1 for analytics, detection.
+- B1 complete 2026-11-30: analytics (`analytics_rows_inserted_total` etc.) and detection: stdlib HTTP server on
+  **port 8084** (8083 is registered by Windows http.sys on Leith's machine) with `/health/live`, `/health/ready`,
+  `/metrics` (prometheus-client, spec 12.2 metrics the stub can measure; counters move only after the commit),
+  ECS JSON logs incl. librdkafka. Docker HEALTHCHECK now uses `/health/ready` (heartbeat file optional). 26 pytest
+  green; smoke test 25/25 (new: detection ready, scored = accepted, analytics rows = accepted). Planted bug caught
+  (ready ignoring subscription).
+- Machine note 2026-11-30: another of Leith's compose projects (`ecbwh-*`: Airflow, Postgres, Metabase) starts with
+  Docker Desktop and holds ports 5432 and 8080. Do not stop it; run this stack with `$env:POSTGRES_PORT="5433"`.
 - Repository visibility: **public, decided by Leith on 2026-11-05** ("keep it public").
 
 ## Stage 2 plan: walking skeleton (spec 16.2, week 4)
