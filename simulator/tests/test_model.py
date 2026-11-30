@@ -72,7 +72,7 @@ class DeterminismTests(unittest.TestCase):
 
 class VolumeTests(unittest.TestCase):
     def test_full_fleet_produces_exactly_2_016_000_events_per_day(self):
-        cfg = FleetConfig.from_yaml(helpers.DEFAULT_CONFIG)
+        cfg = replace(FleetConfig.from_yaml(helpers.DEFAULT_CONFIG), drop_rate=0.0)  # D1 drops 2 % (B5)
         model = FleetModel(cfg)
         total = sum(int(model.service_day(s, MONDAY).keep.sum()) for s in range(cfg.services))
         self.assertEqual(total, 2_016_000)

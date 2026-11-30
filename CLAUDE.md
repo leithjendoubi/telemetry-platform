@@ -275,6 +275,47 @@ Progress:
   CI note: Maven Central answered 429 on 2026-11-30 because the Maven cache had expired (unused > 7 days).
 - Repository visibility: **public, decided by Leith on 2026-11-05** ("keep it public").
 
+## Week 6 plan: data foundation (spec 16.2; written 2026-11-30, Claude's recommendations per Leith's rule)
+Key outputs (spec 16.2): **simulator v1 with unit tests; schema in place.** Covers FR-SIM-01..04, FR-ANA-01, 02, 05,
+spec 9.1 (S1-S7, B1-B5) and 9.2 (labels). Same rules as week 5: contracts first, planted bugs, ADRs, CI green.
+Decisions:
+- **Ground truth** (FR-SIM-04): `incidents.jsonl`, one line per incident, schema `ground-truth-incident.1.0.json`.
+  Every incident lists its affected instances with their own `onset`/`failure`/`recovery` (S1-S6: one instance;
+  S7: all instances of the root service and of the dependent services, each with its lag). `failure` is null for
+  self-healing incidents (about 15 %).
+- **Labels in the dataset** (spec 9.2): `label` = 1 in [onset + 2 min, recovery] else 0; a separate boolean
+  `label_excluded` marks the 2-min grace zone and the 10-min recovery buffer (never a third label value, so a sum of
+  `label` stays a count of positives); `scenario` (S1..S7, B1..B3 or empty) and `incident_id` for LOFTO and analysis.
+- **Determinism across days:** the incident and confounder schedule is a pure function of (seed, day), drawn for the
+  whole fleet; a service-day applies the schedules of the previous day and its own day, so an incident crossing
+  midnight is continuous. One instance never has two overlapping incidents.
+- **Breach by construction:** a non-self-healing incident reaches its SLO breach (p95 > 1,000 ms or errors > 5 % for
+  60 s; S1: memory ratio >= 0.97 then OOM restart) at `failure`; self-healing ones stay below the thresholds.
+  Tests check both on the generated metrics, and that normal traffic and confounders do not breach.
+- **Prevalence** tuned so D1 lands in 1.0-2.0 % positive events (target 1.5 %); a test computes it from the schedule.
+- **B5** in the data: 2 % dropped, sensor jitter on timestamps, 0.5 % late or duplicated deliveries as per-row
+  delivery flags (offline rows stay unique; live mode sends them late or twice).
+- **Schema v1** (FR-ANA-02) as new Flyway migrations: compression (7 d) + retention (90 d); continuous aggregates
+  `cagg_service_1m` -> `_5m` -> `_1h` (hierarchical) and `cagg_instance_1m`, real-time aggregation on. TimescaleDB
+  2.17.2 supports all of it.
+- **Bulk loader** (FR-ANA-05): Python + psycopg 3 `COPY` into a staging table, then `INSERT ... ON CONFLICT DO
+  NOTHING` (reloading gives the same rows), checks row counts against the manifest, prints rows/s. Unscored rows get
+  `model_version` `bulk-unscored`. Connects as the analytics role (database per service).
+
+Steps:
+- W1 Contract `ground-truth-incident.1.0.json` + example; dataset columns documented; Python tests.
+- W2 Simulator config: scenarios and confounders in YAML (FR-SIM-02), validated; the "reserved" keys go.
+- W3 Incident and confounder schedule + labels + `incidents.jsonl` (offline) and `--incidents-out` (live).
+- W4 Fault effects S1-S7 on the metrics; breach tests.
+- W5 Confounders B1-B5; tests that they do not breach; live mode honours late/duplicate flags.
+- W6 Schema v1 migrations + integration test (policies exist, aggregates roll up correctly).
+- W7 Writer (FR-ANA-01, built in week 4): check the tests cover 500 / 200 ms and replays; add what is missing.
+- W8 Bulk loader + test against TimescaleDB + CI step.
+- W9 README, ADRs (0014 simulator v1 and ground truth, 0015 schema v1 and bulk loader), CI green.
+
+Progress:
+- (none yet)
+
 ## Stage 2 plan: walking skeleton (spec 16.2, week 4)
 Goal (gate G1): **simulator -> gateway -> Kafka -> pass-through stub -> analytics writer ->
 TimescaleDB -> query endpoint**, end to end, with a smoke test.

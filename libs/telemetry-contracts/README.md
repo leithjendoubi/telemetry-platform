@@ -15,6 +15,8 @@ It contains data shapes only, never business logic.
 | `schemas/telemetry-rejected-event.1.0.json` | Value of one Kafka record on `telemetry.rejected.v1` (spec 8.3, FR-ING-07): one rejected event with its reason code. |
 | `examples/rejected-event.json` | Example record of `telemetry.rejected.v1`. Must always validate. |
 | `openapi/analytics-api.yaml` | OpenAPI 3.1 of the analytics query API (spec 8.2). Stage 2: one endpoint, the series of one instance. |
+| `schemas/ground-truth-incident.1.0.json` | One line of the simulator's `incidents.jsonl` (FR-SIM-04, spec 9.1-9.2), read by the evaluation harness. |
+| `examples/ground-truth-incident.json` | Example incident (an S7 cascade over two services). Must always validate. |
 
 ## Kafka record of `telemetry.raw.v1` (produced by the ingestion gateway)
 
@@ -66,6 +68,34 @@ These rules of spec 8.1 are applied by code after schema validation, one event a
   `traceparent` is copied from the raw record when present.
 - The pass-through stub (until weeks 9-13) always sends `probability` 0.0, `isAnomaly` false, `threshold` 0.5,
   `modelVersion` `stub-0`, `featureSetVersion` `none`, `warmup` false.
+
+## Ground truth: `incidents.jsonl` (written by the simulator)
+
+One JSON object per line matching `ground-truth-incident.1.0.json`, sorted by `onset`, then `incidentId`.
+Rules the schema cannot express (the simulator tests check them on generated data):
+
+- For the incident and for every instance: `onset` < `failure` < `recovery`; `failure` is null exactly when
+  `selfHealing` is true. Incident `onset` = earliest instance onset, `failure` = earliest instance failure,
+  `recovery` = latest instance recovery.
+- S1-S6 affect exactly one instance; S7 affects the instances of at least 2 services, `serviceName` = the root service.
+- One instance is never in two incidents whose windows `[onset, recovery + 10 min]` overlap.
+- `rampSeconds` lies in the scenario's ramp range (spec 9.1): S1 10-30 min, S2 5-20, S3 5-20, S4 5-25, S5 5-20,
+  S6 5-30, S7 10-30.
+
+## Offline dataset rows (simulator `generate`, spec 9.1-9.2)
+
+One row per kept sample, columns in this order (database names of spec 8.4 where they overlap):
+`event_time`, `event_id`, `instance_id`, `service_name`, `environment`, `region`, `interval_seconds`, the 12 metric
+columns, then the ground truth:
+
+| Column | Meaning |
+|--------|---------|
+| `label` | 1 when the event lies in `[onset + 2 min, recovery]` of an incident of its instance, else 0 (spec 9.2). |
+| `label_excluded` | true in the 2-min grace zone `[onset, onset + 2 min)` and the 10-min buffer `(recovery, recovery + 10 min]`: excluded from event-level metrics. `label` is 0 there. |
+| `scenario` | `S1`..`S7` inside an incident window (grace zone and buffer included), else `B1`..`B3` inside a benign confounder episode, else empty. |
+| `incident_id` | `incidentId` of that incident, else empty. |
+| `delay_ms` | B5: 0, or how late the agent delivers this event (live mode sends it that much later). |
+| `duplicate` | B5: true when the agent delivers this event twice (live mode sends it again in a later batch). The row itself appears once. |
 
 ## Dead-letter record of `telemetry.raw.v1.dlq`
 

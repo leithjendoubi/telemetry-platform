@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 import numpy as np
 
 from .config import SERVICE_NAMES, FleetConfig
+from .schedule import Labels, Schedule
 
 SECONDS_PER_DAY = 86_400
 
@@ -86,6 +87,9 @@ class ServiceDay:
     ts_ms: np.ndarray  # int64 sampling time in ms since epoch
     metrics: dict[str, np.ndarray]  # keyed by JSON name
     keep: np.ndarray  # bool: False = sample dropped (never sent)
+    labels: Labels  # ground truth of spec 9.2, same shape
+    delay_ms: np.ndarray  # int32, B5: how late the agent delivers the sample (0 = on time)
+    duplicate: np.ndarray  # bool, B5: the agent delivers the sample twice
     _ids: tuple[np.ndarray, np.ndarray] | None = field(default=None, repr=False)  # lazy cache
 
     @property
@@ -134,7 +138,12 @@ class ServiceDay:
         }
         for api_name, column in METRICS:
             cols[column] = self.metrics[api_name][mask]
-        cols["label"] = np.zeros(count, dtype=np.int8)  # v0: no faults, every sample is normal
+        cols["label"] = self.labels.label[mask]
+        cols["label_excluded"] = self.labels.excluded[mask]
+        cols["scenario"] = self.labels.scenario[mask]
+        cols["incident_id"] = self.labels.incident_id[mask]
+        cols["delay_ms"] = self.delay_ms[mask]
+        cols["duplicate"] = self.duplicate[mask]
         return cols
 
     # ---------------------------------------------------------------- single event (live mode)
@@ -170,6 +179,7 @@ class FleetModel:
     def __init__(self, config: FleetConfig):
         self.config = config
         self.profiles: list[ServiceProfile] = [self._make_profile(i) for i in range(config.services)]
+        self.schedule = Schedule(config)
         self._cache: dict[tuple[int, int], ServiceDay] = {}
 
     # ---------------------------------------------------------------- profiles
@@ -306,7 +316,10 @@ class FleetModel:
         else:
             keep = np.ones((n, steps), dtype=bool)
 
-        return ServiceDay(p, cfg, day_number, ts_ms, metrics, keep)
+        labels = self.schedule.labels(service_idx, day_number, ts_ms)
+        delay_ms = np.zeros((n, steps), dtype=np.int32)
+        duplicate = np.zeros((n, steps), dtype=bool)
+        return ServiceDay(p, cfg, day_number, ts_ms, metrics, keep, labels, delay_ms, duplicate)
 
 
 # ====================================================================== helpers

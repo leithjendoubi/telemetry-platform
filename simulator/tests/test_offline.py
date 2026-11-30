@@ -151,6 +151,8 @@ class CliTests(unittest.TestCase):
                 "1",
                 "--format",
                 "csv",
+                "--drop-rate",
+                "0",
             )
             self.assertEqual(code, 0, out)
             self.assertIn("11,520 rows", out)

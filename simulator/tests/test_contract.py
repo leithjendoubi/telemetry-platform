@@ -222,6 +222,114 @@ class RejectedEventContractTests(unittest.TestCase):
         self.assertEqual(self.schema["$defs"]["identifier"], raw["$defs"]["identifier"])
 
 
+class GroundTruthIncidentContractTests(unittest.TestCase):
+    """One line of incidents.jsonl (FR-SIM-04, spec 9.1-9.2): schema + rules of fleet_sim.groundtruth."""
+
+    @classmethod
+    def setUpClass(cls):
+        from jsonschema import Draft202012Validator
+
+        Draft202012Validator.check_schema(helpers.load_json(helpers.INCIDENT_SCHEMA_PATH))
+        cls.validator = helpers.make_validator(helpers.INCIDENT_SCHEMA_PATH)
+        cls.example = helpers.load_json(helpers.INCIDENT_EXAMPLE)
+
+    def schema_errors(self, doc):
+        return [e.message for e in self.validator.iter_errors(doc)]
+
+    def changed(self, **fields):
+        doc = json.loads(json.dumps(self.example))
+        doc.update(fields)
+        return doc
+
+    def test_example_passes_schema_and_rules(self):
+        from fleet_sim.groundtruth import rule_errors
+
+        self.assertEqual(self.schema_errors(self.example), [])
+        self.assertEqual(rule_errors(self.example), [])
+
+    def test_schema_rejects_broken_records(self):
+        for name, doc in (
+            ("unknown scenario", self.changed(scenario="S8")),
+            ("bad id", self.changed(incidentId="inc-1")),
+            ("no instances", self.changed(instances=[])),
+            ("offset time", self.changed(onset="2026-01-01T11:00:00.000+01:00")),
+            ("no milliseconds", self.changed(recovery="2026-01-01T10:31:00Z")),
+            ("ramp too short", self.changed(rampSeconds=30)),
+            ("extra field", self.changed(severity="high")),
+        ):
+            self.assertTrue(self.schema_errors(doc), name)
+        for field in self.example:
+            broken = dict(self.example)
+            del broken[field]
+            self.assertTrue(self.schema_errors(broken), f"{field} must be required")
+
+    def test_rules_reject_what_the_schema_cannot_see(self):
+        from fleet_sim.groundtruth import rule_errors
+
+        one = self.example["instances"][:1]
+        late_failure = json.loads(json.dumps(one))
+        late_failure[0]["failure"] = "2026-01-01T10:40:00.000Z"  # after this instance's recovery
+        s2 = {"scenario": "S2", "scenarioName": "cpu_runaway", "incidentId": "S2-20260101-0007"}
+        cases = {  # name -> (record, expected error text)
+            "failure after recovery": (
+                self.changed(
+                    **s2,
+                    instances=late_failure,
+                    failure=late_failure[0]["failure"],
+                    recovery=one[0]["recovery"],
+                ),
+                "onset < failure < recovery",
+            ),
+            "self-healing with failure": (
+                self.changed(selfHealing=True),
+                "self-healing incident has no failure",
+            ),
+            "failure missing": (self.changed(failure=None), "failure missing"),
+            "S7 on one service": (
+                self.changed(instances=self.example["instances"][:2]),
+                "at least 2 services",
+            ),
+            "S1 on three instances": (
+                self.changed(scenario="S1", scenarioName="memory_leak", incidentId="S1-20260101-0007"),
+                "exactly one instance",
+            ),
+            "name of another scenario": (self.changed(scenarioName="memory_leak"), "does not belong"),
+            "ramp outside S7 range": (self.changed(rampSeconds=300), "rampSeconds"),
+            "onset not the earliest": (
+                self.changed(onset="2026-01-01T09:00:00.000Z"),
+                "earliest instance onset",
+            ),
+            "instance twice": (
+                self.changed(instances=[*self.example["instances"], self.example["instances"][0]]),
+                "listed twice",
+            ),
+            "S2 on another service": (
+                self.changed(**s2, serviceName="cart-api", instances=one, recovery=one[0]["recovery"]),
+                "must belong to serviceName",
+            ),
+        }
+        for name, (doc, expected) in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(self.schema_errors(doc), [], "schema accepts it")
+                errors = rule_errors(doc)
+                self.assertTrue(any(expected in e for e in errors), f"expected '{expected}' in {errors}")
+
+    def test_readme_ramp_ranges_match_the_code(self):
+        from fleet_sim.groundtruth import SCENARIOS
+
+        readme = helpers.CONTRACTS_README.read_text(encoding="utf-8")
+        line = next(x for x in readme.splitlines() if "`rampSeconds` lies in" in x)
+        line += next(x for x in readme.splitlines()[readme.splitlines().index(line) + 1 :])
+        documented = {
+            m.group(1): (int(m.group(2)) * 60, int(m.group(3)) * 60)
+            for m in re.finditer(r"(S[1-7]) (\d+)-(\d+)", line)
+        }
+        self.assertEqual(documented, {k: (s.ramp_min_s, s.ramp_max_s) for k, s in SCENARIOS.items()})
+        schema = helpers.load_json(helpers.INCIDENT_SCHEMA_PATH)
+        self.assertEqual(schema["properties"]["scenario"]["enum"], list(SCENARIOS))
+        self.assertEqual(schema["properties"]["scenarioName"]["enum"], [s.name for s in SCENARIOS.values()])
+
+
 class AnalyticsOpenApiContractTests(unittest.TestCase):
     """The query API contract (spec 8.2) must be valid OpenAPI 3.1 (spec 14.4 stage 1)."""
 
