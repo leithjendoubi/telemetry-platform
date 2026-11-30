@@ -190,6 +190,9 @@ def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
     assert m.positive._value.get() == 0
     assert m.stage["score"]._sum.get() > 0
     assert m.batch_size._sum.get() == n + 1
+    # one delay per scored record; the example's receivedAt is in the past, so every delay is > 0
+    assert sum(b.get() for b in m.scoring_delay._buckets) == n
+    assert m.scoring_delay._sum.get() > 0
     assert stub.health.subscribed
 
     finished = spans.get_finished_spans()

@@ -1,0 +1,11 @@
+# Loads every dashboard JSON in /var/lib/grafana/dashboards (mounted from infra/observability/grafana/dashboards).
+apiVersion: 1
+
+providers:
+  - name: telemetry-platform
+    folder: Telemetry platform
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false      # the JSON files in the repository are the source of truth
+    options:
+      path: /var/lib/grafana/dashboards

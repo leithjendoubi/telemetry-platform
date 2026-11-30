@@ -12,7 +12,7 @@ episodes. The stub has no features and no episodes yet; PSI and open episodes ar
 
 from __future__ import annotations
 
-from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, ProcessCollector
 
 SERVICE = "detection-service"
 
@@ -24,6 +24,7 @@ class DetectionMetrics:
     def __init__(self, model_version: str, feature_set_version: str) -> None:
         self.registry = CollectorRegistry()
         r, label = self.registry, ["service"]
+        ProcessCollector(registry=r)  # process_cpu_seconds_total, process_resident_memory_bytes (Linux only)
         self.consumed = Counter(
             "detection_events_consumed", "Records read from the input topic", label, registry=r
         ).labels(SERVICE)
@@ -54,6 +55,13 @@ class DetectionMetrics:
             registry=r,
         )
         self.stage = {s: self._stage.labels(SERVICE, s) for s in STAGES}
+        self.scoring_delay = Histogram(
+            "detection_scoring_delay_seconds",
+            "Time from the gateway's receivedAt to scoring (SLO-2: 95 % within 3 s, spec 12.4)",
+            label,
+            buckets=(0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 30, 60, 300),
+            registry=r,
+        ).labels(SERVICE)
         self.lag = Gauge(
             "detection_consumer_lag_records",
             "Records not yet consumed, summed over the assigned partitions",

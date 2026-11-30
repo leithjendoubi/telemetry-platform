@@ -4,7 +4,7 @@
 #   stage 3  security            Semgrep, pip-audit, Dependency-Check
 #   stage 4  build-images        service images, Trivy image scan
 #   stage 5  integration-tests   Testcontainers, detection against Kafka, coverage gates
-#   stage 6  smoke-test          bench/scripts/smoke_test.py from empty volumes (gate G1)
+#   stage 6  smoke-test          bench/scripts/smoke_test.py --obs from empty volumes (gate G1; dashboards, traces)
 # ESLint, npm audit, Angular tests and AsyncAPI validation join when those parts exist (later weeks).
 name: CI
 
@@ -56,7 +56,7 @@ jobs:
         run: |
           ruff check --config simulator/pyproject.toml bench/scripts
           ruff format --config simulator/pyproject.toml --check bench/scripts
-          mypy bench/scripts/smoke_test.py bench/scripts/trace_check.py
+          mypy bench/scripts/smoke_test.py bench/scripts/trace_check.py bench/scripts/check_dashboards.py
 
   unit-tests:
     name: "2. Unit and architecture tests"
@@ -177,7 +177,7 @@ jobs:
       - name: Run the smoke test from empty volumes
         run: |
           cp .env.example .env
-          python bench/scripts/smoke_test.py --clean
+          python bench/scripts/smoke_test.py --clean --obs
       - name: Service logs on failure
         if: failure()
-        run: docker compose -f infra/compose/docker-compose.yml --profile core --env-file .env logs --tail 100
+        run: docker compose -f infra/compose/docker-compose.yml --profile core --profile obs --env-file .env logs --tail 100

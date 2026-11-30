@@ -73,6 +73,7 @@ def test_metrics_endpoint_serves_the_catalogue(server):
         "detection_events_warmup_total",
         "detection_batch_size_count",
         "detection_consumer_lag_records",
+        "detection_scoring_delay_seconds_count",
     ):
         assert name + '{service="detection-service"' in body, name
     assert 'detection_inference_duration_seconds_count{service="detection-service",stage="score"} 1.0' in body
