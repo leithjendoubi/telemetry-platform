@@ -8,7 +8,7 @@ import com.telemetry.gateway.ratelimit.AgentRateLimiter;
 import com.telemetry.gateway.ratelimit.InFlightLimiter;
 import com.telemetry.gateway.registry.AgentRegistry;
 import com.telemetry.gateway.registry.R2dbcAgentLookup;
-import com.telemetry.gateway.validation.BatchValidator;
+import com.telemetry.validation.BatchValidator;
 import io.github.bucket4j.TimeMeter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;

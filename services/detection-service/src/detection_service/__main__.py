@@ -23,7 +23,9 @@ def main() -> int:
     stub = DetectionStub(settings)
     api = None
     if settings.http_port:
-        api = HttpApi(settings.http_host, settings.http_port, stub.health, stub.metrics.registry).start()
+        api = HttpApi(
+            settings.http_host, settings.http_port, stub.health, stub.metrics.registry, stub.predict_http
+        ).start()
         logging.getLogger("detection_service").info("HTTP on port %d", api.port)
     try:
         stub.run(stop)

@@ -330,6 +330,29 @@ Progress (all 2026-11-30):
   `fleet_sim generate` for 10 full days takes minutes and about 1 GB of Parquet: keep it out of Git (spec 9.1: DVC
   or release assets).
 
+## Week 7 plan: baseline B0, load-test tooling, D1 (spec 16.2; written 2026-11-30, Claude's recommendations)
+Key outputs: **B0 frozen; first exploratory measurements; D1 with manifest.** Spec 13.1 (method), 13.3 (B0), 4.2
+(L0-L4, LQ), 9.1 (D1, D4). Honest limit: the reference host of spec 13.1 (16 vCPU, 32 GiB, Linux, separate load
+generator) is not available; week-7 numbers are a *rehearsal on the development machine*, disclosed as such.
+Decisions:
+- **Shared validation module** `libs/telemetry-validation` (Maven module, package `com.telemetry.validation`): the
+  gateway's validator moves there unchanged, so B0 validates with exactly the same code (spec 13.3).
+- **Detection `POST /v1/predict`** now (contract `openapi/detection-api.yaml` first), on the existing HTTP server and
+  the same scoring function as the consumer (FR-DET-05); FastAPI replaces the server in week 11.
+- **B0** `services/baseline-sri`: Spring Boot MVC, Tomcat 200 platform threads, virtual threads off; per request:
+  API key (its own `baseline_db`: agent table seeded like ingestion_db), shared validation, synchronous JDBC insert,
+  synchronous `POST /v1/predict`, `200`. Compose profile `bench`, port 8085. Frozen after week 7 (tag `b0-frozen`).
+- **JMeter in Docker** (no install on Windows): plans in `bench/jmeter/`, open model with the Precise Throughput Timer,
+  raw CSV results; payload corpus (D4-style, from the simulator) in `bench/scenarios/`; percentiles computed offline
+  with NumPy (`bench/scripts/latency_report.py`); event accounting (BM-06) in `bench/scripts/reconcile.py`.
+- **D1**: generated with a recent start (retention), manifest committed under `bench/datasets/d1/`, data files not in
+  Git (spec 9.1: release assets or DVC; decided when published).
+Steps: X1 shared validation module; X2 predict contract + endpoint; X3 B0; X4 JMeter plans, corpus, report and
+reconciliation scripts; X5 rehearsal (short L1 against gateway and B0), D1 generated, loaded, compression measured.
+
+Progress:
+- (none yet)
+
 ## Stage 2 plan: walking skeleton (spec 16.2, week 4)
 Goal (gate G1): **simulator -> gateway -> Kafka -> pass-through stub -> analytics writer ->
 TimescaleDB -> query endpoint**, end to end, with a smoke test.

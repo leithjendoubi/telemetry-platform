@@ -58,12 +58,71 @@ def stub_prediction() -> dict[str, Any]:
     }
 
 
+def predict(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Predictions for a micro-batch of events, in order. The ONE scoring path: the Kafka consumer
+    and POST /v1/predict both call it (FR-DET-05). The real model replaces the body in weeks 9-13."""
+    return [stub_prediction() for _ in events]
+
+
 def score(raw: dict[str, Any], now: datetime) -> dict[str, Any]:
     """The raw record unchanged, plus prediction and scoredAt (telemetry-scored-event 1.0)."""
     scored = dict(raw)
-    scored["prediction"] = stub_prediction()
+    scored["prediction"] = predict([raw])[0]
     scored["scoredAt"] = iso_ms(now)
     return scored
+
+
+# ------------------------------------------------------------ POST /v1/predict (openapi/detection-api.yaml)
+BATCH_SCHEMA = "schemas/telemetry-batch.1.0.json"
+MAX_PREDICT_BYTES = 256 * 1024
+MAX_PREDICT_EVENTS = 100
+
+
+def load_predict_validator(contracts_dir: Path) -> Draft202012Validator:
+    """PredictRequest of the OpenAPI contract: 1-100 events of the ingest contract's event shape."""
+    with (contracts_dir / BATCH_SCHEMA).open(encoding="utf-8") as f:
+        batch = json.load(f)
+    schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["events"],
+        "properties": {
+            "events": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": MAX_PREDICT_EVENTS,
+                "items": {"$ref": "#/$defs/event"},
+            }
+        },
+        "$defs": batch["$defs"],
+    }
+    return Draft202012Validator(schema, format_checker=FormatChecker())
+
+
+def handle_predict(body: bytes, validator: Draft202012Validator, now: datetime) -> tuple[int, dict[str, Any]]:
+    """(HTTP status, JSON body) for one POST /v1/predict. Errors are RFC 9457 problem details."""
+    if len(body) > MAX_PREDICT_BYTES:
+        return 413, _problem(413, "Payload Too Large", f"body larger than {MAX_PREDICT_BYTES} bytes")
+    try:
+        request = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return 400, _problem(400, "Bad Request", "body is not UTF-8 JSON")
+    errors = sorted(validator.iter_errors(request), key=lambda e: list(e.absolute_path))
+    if errors:
+        where = "/" + "/".join(str(p) for p in errors[0].absolute_path)
+        return 400, _problem(400, "Bad Request", f"{where}: {errors[0].message}"[:500])
+    events = request["events"]
+    predictions = predict(events)
+    return 200, {
+        "scoredAt": iso_ms(now),
+        "predictions": [
+            {"eventId": e["eventId"], "prediction": p} for e, p in zip(events, predictions, strict=True)
+        ],
+    }
+
+
+def _problem(status: int, title: str, detail: str) -> dict[str, Any]:
+    return {"status": status, "title": title, "detail": detail}
 
 
 def iso_ms(moment: datetime) -> str:

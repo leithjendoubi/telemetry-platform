@@ -1,4 +1,4 @@
-package com.telemetry.gateway.validation;
+package com.telemetry.validation;
 
 /** Why one event of a batch was rejected. The codes are fixed by spec 8.1 and libs/telemetry-contracts/README.md. */
 public enum RejectionCode {

@@ -27,6 +27,7 @@
     <name>telemetry-platform-parent</name>
 
     <modules>
+        <module>libs/telemetry-validation</module>
         <module>services/ingestion-gateway</module>
         <module>services/analytics-service</module>
     </modules>
@@ -75,6 +76,19 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- shared ingest validation (spec 13.3), built in this reactor -->
+            <dependency>
+                <groupId>com.telemetry</groupId>
+                <artifactId>telemetry-validation</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.telemetry</groupId>
+                <artifactId>telemetry-validation</artifactId>
+                <version>${project.version}</version>
+                <type>test-jar</type>
+                <scope>test</scope>
+            </dependency>
             <dependency>
                 <groupId>io.projectreactor.kafka</groupId>
                 <artifactId>reactor-kafka</artifactId>

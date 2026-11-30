@@ -1,11 +1,10 @@
-package com.telemetry.gateway.validation;
+package com.telemetry.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.networknt.schema.JsonSchema;
-import com.telemetry.gateway.ContractFiles;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;

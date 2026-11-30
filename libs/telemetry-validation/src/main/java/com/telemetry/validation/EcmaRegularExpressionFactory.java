@@ -1,4 +1,4 @@
-package com.telemetry.gateway.validation;
+package com.telemetry.validation;
 
 import com.networknt.schema.regex.RegularExpression;
 import com.networknt.schema.regex.RegularExpressionFactory;

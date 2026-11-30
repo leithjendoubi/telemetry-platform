@@ -1,15 +1,14 @@
-package com.telemetry.gateway.validation;
+package com.telemetry.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.telemetry.gateway.ContractFiles;
-import com.telemetry.gateway.ContractFiles.InvalidCase;
-import com.telemetry.gateway.validation.ValidationOutcome.Checked;
-import com.telemetry.gateway.validation.ValidationOutcome.EnvelopeInvalid;
-import com.telemetry.gateway.validation.ValidationOutcome.Rejection;
+import com.telemetry.validation.ContractFiles.InvalidCase;
+import com.telemetry.validation.ValidationOutcome.Checked;
+import com.telemetry.validation.ValidationOutcome.EnvelopeInvalid;
+import com.telemetry.validation.ValidationOutcome.Rejection;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

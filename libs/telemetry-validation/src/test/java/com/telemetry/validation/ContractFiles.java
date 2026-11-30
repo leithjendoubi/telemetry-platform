@@ -1,4 +1,4 @@
-package com.telemetry.gateway;
+package com.telemetry.validation;
 
 import com.fasterxml.jackson.core.JsonPointer;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -11,7 +11,6 @@ import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SchemaValidatorsConfig;
 import com.networknt.schema.SpecVersion;
-import com.telemetry.gateway.validation.EcmaRegularExpressionFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;

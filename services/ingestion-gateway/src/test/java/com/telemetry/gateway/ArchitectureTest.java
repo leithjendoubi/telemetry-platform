@@ -12,12 +12,14 @@ import com.tngtech.archunit.lang.ArchRule;
 /**
  * Architecture rules of the gateway (spec 7.4, 13.5: ArchUnit, zero violations).
  * <pre>
- *   api  ──▶ auth, validation, publish, registry   (the HTTP adapter uses everything)
- *   publish ──▶ validation                    (the Kafka adapter sends accepted and rejected events)
+ *   api  ──▶ auth, publish, registry          (the HTTP adapter uses everything)
+ *   publish                                   (the Kafka adapter sends accepted and rejected events)
  *   registry ──▶ auth                         (the database adapter returns agents)
  *   ratelimit ──▶ auth                        (token buckets per agent, in-flight cap: no Spring, no Reactor)
- *   metrics ──▶ ratelimit, validation         (the gateway's Micrometer meters; used by api, built by config)
- *   auth, validation                          (pure rules: no Spring, no Kafka, no HTTP)
+ *   metrics ──▶ ratelimit                     (the gateway's Micrometer meters; used by api, built by config)
+ *   auth                                      (pure rules: no Spring, no Kafka, no HTTP)
+ * Validation lives in libs/telemetry-validation (shared with baseline B0, ADR-0016); its pom has no Spring,
+ * web or Kafka dependency at all, which is a stronger guarantee than a rule here.
  *   config ──▶ everything                     (wiring only)
  * </pre>
  */
@@ -31,16 +33,16 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule RULES_ARE_FRAMEWORK_FREE = noClasses()
             .that()
-            .resideInAnyPackage("..gateway.auth..", "..gateway.validation..")
+            .resideInAPackage("..gateway.auth..")
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage("org.springframework..", "reactor..", "org.apache.kafka..")
-            .because("validation and authentication rules must be testable without the web or Kafka stack");
+            .because("authentication rules must be testable without the web or Kafka stack");
 
     @ArchTest
     static final ArchRule RULES_DO_NOT_KNOW_ADAPTERS = noClasses()
             .that()
-            .resideInAnyPackage("..gateway.auth..", "..gateway.validation..")
+            .resideInAPackage("..gateway.auth..")
             .should()
             .dependOnClassesThat()
             .resideInAnyPackage("..gateway.api..", "..gateway.publish..", "..gateway.registry..", "..gateway.config..");

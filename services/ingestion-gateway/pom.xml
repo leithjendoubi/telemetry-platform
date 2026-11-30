@@ -43,9 +43,10 @@
             <groupId>io.projectreactor.kafka</groupId>
             <artifactId>reactor-kafka</artifactId>
         </dependency>
+        <!-- contract validation, shared with baseline B0 (spec 13.3, ADR-0016) -->
         <dependency>
-            <groupId>com.networknt</groupId>
-            <artifactId>json-schema-validator</artifactId>
+            <groupId>com.telemetry</groupId>
+            <artifactId>telemetry-validation</artifactId>
         </dependency>
 
         <!-- agent registry in ingestion_db (spec 8.4): non-blocking R2DBC at runtime (spec 6.5) ... -->
@@ -118,6 +119,12 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>com.telemetry</groupId>
+            <artifactId>telemetry-validation</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>com.tngtech.archunit</groupId>
             <artifactId>archunit-junit5</artifactId>
             <scope>test</scope>
@@ -134,10 +141,6 @@
         <resources>
             <resource>
                 <directory>src/main/resources</directory>
-            </resource>
-            <resource>
-                <directory>${contracts.dir}/schemas</directory>
-                <targetPath>contracts/schemas</targetPath>
             </resource>
         </resources>
         <testResources>
