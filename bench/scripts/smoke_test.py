@@ -231,14 +231,16 @@ def main() -> int:
     log(summary)
     numbers = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", summary)}
     accepted = numbers["accepted"]
+    # B5 (spec 9.1): the agents deliver some events twice; Kafka carries both copies, the table keeps one
+    expected_rows = accepted - numbers["duplicates"]
 
-    # 3. wait until the last hop has caught up (rows stop changing and equal accepted, or timeout)
+    # 3. wait until the last hop has caught up (rows stop changing and equal the expected count, or timeout)
     log(f"waiting for the pipeline to drain (up to {args.timeout:g} s)")
     deadline = time.monotonic() + args.timeout
     rows, previous = -1, -2
     while time.monotonic() < deadline:
         rows = int(sql("SELECT count(*) FROM telemetry_event"))
-        if rows == accepted and rows == previous:
+        if rows == expected_rows and rows == previous:
             break
         previous = rows
         time.sleep(3)
@@ -255,7 +257,10 @@ def main() -> int:
     c.equal("kafka telemetry.scored.v1.dlq records", 0, topic_records("telemetry.scored.v1.dlq"))
     c.equal("lag of group detection", 0, group_lag("detection"))
     c.equal("lag of group analytics-writer", 0, group_lag("analytics-writer"))
-    c.equal("db rows = accepted", accepted, rows)
+    c.true(
+        "simulator: some events delivered twice (B5)", numbers["duplicates"] > 0, str(numbers["duplicates"])
+    )
+    c.equal("db rows = accepted - duplicates (idempotent writer)", expected_rows, rows)
     c.equal("db distinct event_id", rows, int(sql("SELECT count(DISTINCT event_id) FROM telemetry_event")))
     c.equal(
         "db instances", args.instances, int(sql("SELECT count(DISTINCT instance_id) FROM telemetry_event"))
@@ -327,7 +332,8 @@ def main() -> int:
     else:
         sample = min(2000, accepted)
         traces = trace_check(limit=sample)
-        c.equal("trace: raw sample found in scored", sample, traces.matched)
+        c.true("trace: raw sample read", traces.raw_read >= sample, f"{traces.raw_read} events")
+        c.equal("trace: raw sample found in scored", traces.raw_read, traces.matched)
         c.equal("trace: raw sample with traceparent", traces.matched, traces.with_headers)
         c.equal("trace: scored continues raw trace", traces.matched, traces.continued)
 
