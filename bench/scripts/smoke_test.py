@@ -15,6 +15,9 @@ Run it with the simulator's Python, from the repository root (PowerShell):
 the counts start from zero. Without --clean the stack must already be empty, or the test refuses to run:
 the simulator is deterministic, so leftovers from earlier runs would make the counts meaningless.
 
+--obs also starts the observability profile (Tempo, Prometheus, Grafana) and finally checks the Grafana
+dashboards and one end-to-end trace in Tempo (bench/scripts/check_dashboards.py).
+
 Exit code 0 = every check passed.
 """
 
@@ -169,6 +172,9 @@ def main() -> int:
         "--clean", action="store_true", help="docker compose down -v first (DELETES the stack's data)"
     )
     parser.add_argument("--no-build", action="store_true", help="do not rebuild the service images")
+    parser.add_argument(
+        "--obs", action="store_true", help="also start profile obs and check dashboards and traces"
+    )
     parser.add_argument("--speed", type=float, default=60)
     parser.add_argument("--duration", type=float, default=30)
     parser.add_argument(
@@ -180,12 +186,14 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    compose = [*COMPOSE, "--profile", "obs"] if args.obs else COMPOSE
+
     # 1. stack up, from a clean state
     if args.clean:
         log("docker compose down -v  (deleting this stack's Kafka and TimescaleDB volumes)")
-        run([*COMPOSE, "down", "-v"])
+        run([*compose, "down", "-v"])
     log("docker compose up -d --wait" + ("" if args.no_build else " --build"))
-    run([*COMPOSE, "up", "-d", "--wait", *([] if args.no_build else ["--build"])], timeout=900)
+    run([*compose, "up", "-d", "--wait", *([] if args.no_build else ["--build"])], timeout=900)
 
     existing_rows = int(sql("SELECT count(*) FROM telemetry_event"))
     existing_raw = topic_records("telemetry.raw.v1")
@@ -318,6 +326,23 @@ def main() -> int:
         c.equal("trace: raw sample found in scored", sample, traces.matched)
         c.equal("trace: raw sample with traceparent", traces.matched, traces.with_headers)
         c.equal("trace: scored continues raw trace", traces.matched, traces.continued)
+
+    # 9. dashboards and traces (week 5 B3/B4), with --obs only
+    if args.obs:
+        from check_dashboards import Api, check_grafana, check_tempo
+
+        log("waiting 30 s for Prometheus scrapes and Tempo ingestion")
+        time.sleep(30)
+        grafana = Api(
+            f"http://localhost:{os.environ.get('GRAFANA_PORT', '3001')}",
+            "admin",
+            os.environ.get("GRAFANA_ADMIN_PASSWORD", "grafana_dev_only"),
+        )
+        for r in [
+            *check_grafana(grafana),
+            check_tempo(Api(f"http://localhost:{os.environ.get('TEMPO_PORT', '3200')}")),
+        ]:
+            c.true(r.name, r.ok, r.detail if not r.ok else "")
 
     return 0 if c.report() else 1
 

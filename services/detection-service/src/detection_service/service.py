@@ -61,6 +61,11 @@ def _headers_of(msg: Message) -> Headers:
     return list(headers)
 
 
+def _parse_instant(text: str) -> datetime:
+    """RFC 3339 timestamp of the contracts (receivedAt always ends in Z) as an aware datetime."""
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
 class DeliveryFailed(RuntimeError):
     """Kafka did not acknowledge an output record. Offsets were not committed."""
 
@@ -181,10 +186,13 @@ class DetectionStub:
         m.dead_lettered.inc(self._batch_dead)
         m.positive.inc(self._batch_positive)
         m.warmup.inc(self._batch_warmup)
+        for delay in self._delays:
+            m.scoring_delay.observe(max(delay, 0.0))
         self._reset_batch_counts()
 
     def _reset_batch_counts(self) -> None:
         self._batch_scored = self._batch_dead = self._batch_positive = self._batch_warmup = 0
+        self._delays: list[float] = []
 
     def _handle(self, msg: Message) -> None:
         """One record, inside a CONSUMER span that continues the producer's trace (ADR-0013)."""
@@ -217,6 +225,7 @@ class DetectionStub:
         scored = score(raw, self.clock())
         self._stage_s["parse"] += t1 - t0
         self._stage_s["score"] += time.perf_counter() - t1
+        self._delays.append((self.clock() - _parse_instant(raw["receivedAt"])).total_seconds())
         self._batch_positive += bool(scored["prediction"]["isAnomaly"])
         self._batch_warmup += bool(scored["prediction"]["warmup"])
         headers: Headers = [

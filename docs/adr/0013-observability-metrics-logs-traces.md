@@ -37,6 +37,25 @@
    the reconciled counts and that 2,000 sampled scored records keep their raw record's trace ID with a new span ID
    (`bench/scripts/trace_check.py`).
 
+7. **Batch consumers use span links (B3 finding).** The analytics writer consumes `telemetry.scored.v1` in batches.
+   By OpenTelemetry's messaging conventions the agent gives each batch ONE span ("telemetry.scored.v1 process",
+   with the JDBC INSERT as child) carrying one link per record's trace, instead of a child span in every trace.
+   So an event's trace holds HTTP POST -> agent lookup (R2DBC) -> Kafka publish -> detection process, and the
+   analytics batch is one click away in Tempo. The check follows the links.
+8. **Profile `obs` (B3):** Tempo **2.9.1** (single binary, local storage, 72 h retention), Prometheus v3.16.0
+   (5 s scrape, 15 d retention), Grafana 13.0.14 (host port 3001, because 3000 is busy on the development machine).
+   Tempo 3.x exists but changed its architecture; 2.9's single-binary setup is well documented and enough for one
+   lab host. Config in `infra/observability/`.
+9. **Dashboards as code (B4):** `infra/observability/grafana/build_dashboards.py` writes `platform-health.json`
+   (services up, request rate, 5xx ratio, p95/p99 latency, 429/503, CPU, memory) and `pipeline.json` (accepted,
+   scored, stored, dead-lettered; throughput per stage; rejected by code; consumer lag; scoring delay = SLO-2;
+   Kafka publish, detection stage and insert-batch latencies). Grafana provisions them read-only.
+   `bench/scripts/check_dashboards.py` runs every panel query through Grafana's API and follows one event in
+   Tempo; `smoke_test.py --obs` runs it, in CI too. A real bug was caught this way: the detection image did not
+   set `OTEL_EXPORTER_OTLP_ENDPOINT`, so its spans never left the container (the check failed, then passed after
+   the fix).
+10. **New detection metric `detection_scoring_delay_seconds`** (receivedAt -> scored) measures SLO-2 directly.
+
 ## Consequences
 
 - `--chmod` of `ADD` also applies to the directory it creates: 444 made the agent unreadable, 755 is used.
