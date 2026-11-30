@@ -10,6 +10,7 @@ requires-python = ">=3.12"
 dependencies = [
   "confluent-kafka>=2.6,<3",   # spec 6.5
   "jsonschema>=4.18,<5",       # checks incoming records against libs/telemetry-contracts
+  "prometheus-client>=0.21,<1", # /metrics (spec 8.2, 12.2)
 ]
 
 [project.optional-dependencies]
@@ -66,4 +67,6 @@ include_external_packages = true
 name = "scoring is independent of Kafka and of the service loop"
 type = "forbidden"
 source_modules = ["detection_service.scoring", "detection_service.config"]
-forbidden_modules = ["detection_service.service", "detection_service.__main__", "confluent_kafka"]
+forbidden_modules = [
+  "detection_service.service", "detection_service.__main__", "confluent_kafka", "prometheus_client",
+]

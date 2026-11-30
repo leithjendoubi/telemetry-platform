@@ -1,7 +1,7 @@
 # Docker Compose stack, profile "core" (spec 6.7 R1, 14.2).
 # Infrastructure: Kafka (KRaft, single broker) + topic creation, PostgreSQL/TimescaleDB with the three
 # logical databases. Application services (walking skeleton, Stage 2): ingestion-gateway (host port 8081),
-# detection-service (pass-through stub, no port), analytics-service (host port 8082).
+# detection-service (pass-through stub, host port 8084 for probes and /metrics), analytics-service (host port 8082).
 # Port 8080 is avoided on purpose: a Pi-hole uses it on the development machine.
 #
 # From the repository root (PowerShell):
@@ -126,6 +126,8 @@ services:
     image: telemetry/detection-service:0.1.0
     container_name: telemetry-detection-service
     profiles: ["core"]
+    ports:
+      - "${DETECTION_PORT:-8084}:8084"  # /health/*, /metrics only (spec 8.2)
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
     depends_on:

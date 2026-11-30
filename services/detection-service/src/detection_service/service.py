@@ -22,11 +22,22 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from confluent_kafka import Consumer, KafkaError, KafkaException, Message, Producer
+from confluent_kafka import Consumer, KafkaError, KafkaException, Message, Producer, TopicPartition
 
 from . import __version__
 from .config import Settings
-from .scoring import RAW_SCHEMA, PoisonRecord, iso_ms, load_validator, parse_raw, score
+from .http_api import LoopHealth
+from .metrics import DetectionMetrics
+from .scoring import (
+    RAW_SCHEMA,
+    STUB_FEATURE_SET_VERSION,
+    STUB_MODEL_VERSION,
+    PoisonRecord,
+    iso_ms,
+    load_validator,
+    parse_raw,
+    score,
+)
 
 log = logging.getLogger("detection_service")
 
@@ -71,6 +82,8 @@ class DetectionStub:
         self.settings = settings
         self.clock = clock
         self.stats = Stats()
+        self.metrics = DetectionMetrics(STUB_MODEL_VERSION, STUB_FEATURE_SET_VERSION)
+        self.health = LoopHealth()
         self.validator = load_validator(settings.contracts_dir, RAW_SCHEMA)
         self.consumer = Consumer(
             {
@@ -80,7 +93,8 @@ class DetectionStub:
                 "enable.auto.commit": False,  # we commit ourselves, after the outputs are stored
                 "auto.offset.reset": "earliest",  # a new group starts at the oldest retained record
                 "partition.assignment.strategy": "cooperative-sticky",
-            }
+            },
+            logger=logging.getLogger("librdkafka"),  # JSON logs for the C library too
         )
         self.producer = Producer(
             {
@@ -90,14 +104,18 @@ class DetectionStub:
                 "acks": "all",
                 "linger.ms": 5,
                 "compression.type": "lz4",
-            }
+            },
+            logger=logging.getLogger("librdkafka"),
         )
         self._delivery_errors: list[str] = []
+        self._stage_s: dict[str, float] = {}
+        self._reset_batch_counts()
 
     # ------------------------------------------------------------------ main loop
     def run(self, stop: threading.Event) -> Stats:
         s = self.settings
         self.consumer.subscribe([s.input_topic])
+        self.health.subscribed = True
         log.info(
             "consuming %s (group %s) -> %s, dlq %s, kafka %s",
             s.input_topic,
@@ -114,6 +132,7 @@ class DetectionStub:
                 if messages:
                     self.process_batch(messages)
                 if time.monotonic() >= next_stats:
+                    self.update_lag()
                     log.info("stats %s", self.stats.line())
                     next_stats = time.monotonic() + s.stats_interval_s
         finally:
@@ -123,6 +142,7 @@ class DetectionStub:
 
     def process_batch(self, messages: list[Message]) -> None:
         self._delivery_errors.clear()
+        self._stage_s = {"parse": 0.0, "score": 0.0}
         handled = 0
         for msg in messages:
             error = msg.error()
@@ -131,24 +151,47 @@ class DetectionStub:
                     continue
                 raise KafkaException(error)
             self.stats.consumed += 1
+            self.metrics.consumed.inc()
             handled += 1
             self._handle(msg)
             self.producer.poll(0)  # serve delivery callbacks while producing
         if handled == 0:
             return
+        started = time.perf_counter()
         remaining = self.producer.flush(self.settings.flush_timeout_s)
         if remaining or self._delivery_errors:
             raise DeliveryFailed(f"{remaining} records unacknowledged, errors: {self._delivery_errors[:3]}")
         self.consumer.commit(asynchronous=False)
         self.stats.batches += 1
+        # counters move only after the commit, so /metrics never counts work that will be redone
+        m = self.metrics
+        m.stage["parse"].observe(self._stage_s["parse"])
+        m.stage["score"].observe(self._stage_s["score"])
+        m.stage["publish"].observe(time.perf_counter() - started)
+        m.batch_size.observe(handled)
+        m.scored.inc(self._batch_scored)
+        m.dead_lettered.inc(self._batch_dead)
+        m.positive.inc(self._batch_positive)
+        m.warmup.inc(self._batch_warmup)
+        self._reset_batch_counts()
+
+    def _reset_batch_counts(self) -> None:
+        self._batch_scored = self._batch_dead = self._batch_positive = self._batch_warmup = 0
 
     def _handle(self, msg: Message) -> None:
+        t0 = time.perf_counter()
         try:
             raw = parse_raw(msg.value(), self.validator)
         except PoisonRecord as err:
+            self._stage_s["parse"] += time.perf_counter() - t0
             self._dead_letter(msg, str(err))
             return
+        t1 = time.perf_counter()
         scored = score(raw, self.clock())
+        self._stage_s["parse"] += t1 - t0
+        self._stage_s["score"] += time.perf_counter() - t1
+        self._batch_positive += bool(scored["prediction"]["isAnomaly"])
+        self._batch_warmup += bool(scored["prediction"]["warmup"])
         headers: Headers = [
             ("event-type", EVENT_TYPE.encode()),
             ("schema-version", SCHEMA_VERSION.encode()),
@@ -166,6 +209,7 @@ class DetectionStub:
             on_delivery=self._on_delivery,
         )
         self.stats.scored += 1
+        self._batch_scored += 1
 
     def _dead_letter(self, msg: Message, reason: str) -> None:
         log.warning(
@@ -194,9 +238,28 @@ class DetectionStub:
             on_delivery=self._on_delivery,
         )
         self.stats.dead_lettered += 1
+        self._batch_dead += 1
+
+    def update_lag(self) -> None:
+        """Consumer lag = end offset - position, summed over the assigned partitions (spec 12.2)."""
+        try:
+            assigned = self.consumer.assignment()
+            if not assigned:
+                self.metrics.lag.set(0)
+                return
+            total = 0
+            for tp in self.consumer.position(assigned):
+                low, high = self.consumer.get_watermark_offsets(
+                    TopicPartition(tp.topic, tp.partition), timeout=2, cached=False
+                )
+                total += max(high - (tp.offset if tp.offset >= 0 else low), 0)
+            self.metrics.lag.set(total)
+        except KafkaException as err:  # a metric must never stop the pipeline
+            log.warning("consumer lag not measured: %s", err)
 
     def _heartbeat(self) -> None:
-        """Proof of life for the container health check: the loop is still turning."""
+        """Proof of life for the probes: the loop is still turning."""
+        self.health.turned()
         if self.settings.heartbeat_file is not None:
             self.settings.heartbeat_file.touch()
 
