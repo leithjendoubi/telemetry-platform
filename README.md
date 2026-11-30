@@ -4,7 +4,7 @@ Event-driven telemetry ingestion and real-time predictive anomaly detection plat
 The authoritative definition of what to build is the Engineering Project Specification (EPS) Rev 2.0.
 Section numbers like "spec 8.1" below refer to it.
 
-## What is in this repository today (Stage 1 and Stage 2 done: walking skeleton, gate G1)
+## What is in this repository today (weeks 1-5 of spec 16.2: walking skeleton, gate G1, hardened gateway, observability baseline)
 
 | Part | Status | Where |
 |------|--------|-------|
@@ -13,14 +13,16 @@ Section numbers like "spec 8.1" below refer to it.
 | All Kafka topics of the event catalogue (spec 8.3) | done, 10 topics created | `infra/compose/kafka/create-topics.sh` |
 | Telemetry contract: JSON Schema v1.0 + valid/invalid examples, Kafka records of `telemetry.raw.v1` and `telemetry.scored.v1` | done, tested (Python and Java) | `libs/telemetry-contracts/` |
 | Fleet simulator v0 (normal traffic, offline + live mode) | done, tested | `simulator/` |
-| Ingestion gateway, skeleton version (validation, API keys, publish to Kafka) | done, tested (Stage 2 step 1) | `services/ingestion-gateway/` |
-| Detection service, pass-through stub (raw -> scored, DLQ for poison records) | done, tested (Stage 2 step 2) | `services/detection-service/` |
+| Ingestion gateway: validation, sanitisation, agent registry (API keys, revocation), rate limits, rejected topic, gzip, graceful shutdown, BlockHound | done, tested (week 4 + week 5 part A) | `services/ingestion-gateway/` |
+| Detection service, pass-through stub (raw -> scored, DLQ for poison records, probes, metrics, traces) | done, tested; the real model comes in weeks 9-13 | `services/detection-service/` |
 | Analytics service: writer into the TimescaleDB hypertable (spec 8.4, Flyway) + one query endpoint | done, tested (Stage 2 step 3) | `services/analytics-service/` |
 | CI pipeline (spec 14.4 stages 1-6, smoke test included) + parent POM with quality plugins | done, all 6 stages green on GitHub Actions | `.github/workflows/ci.yml`, `pom.xml`, `config/` |
-| Alerting, dashboard | **not started** | `services/` |
+| Observability: `/metrics` + JSON logs with trace IDs on every service, W3C traces over HTTP and Kafka (OpenTelemetry), profile `obs` with Tempo, Prometheus, Grafana and 2 provisioned dashboards | done, checked with live data (week 5 part B) | `infra/observability/`, ADR-0013 |
+| Acceptance tests AT-02, AT-03, AT-04 | pass against the running stack, inside the smoke test | `bench/scripts/acceptance.py` |
+| Data foundation (week 6), real detection model, alerting service, operator UI | **not started** | `services/` |
 
-Roadmap position: Weeks 1 to 3 of spec 16.2 (scaffold, contracts, simulator v0). The walking skeleton
-(Week 4) is finished in Stage 2 with the gateway and the analytics writer.
+Roadmap position: end of week 5 of spec 16.2. Next: week 6, data foundation (schema v1, bulk loader, simulator v1
+with the 7 fault scenarios and ground truth).
 
 ## Quick start (PowerShell, from the repository root)
 
@@ -28,8 +30,9 @@ You need: Docker Desktop (engine running), Python 3.12 for the simulator (`simul
 only if you build or test the Java services outside Docker.
 
 ```powershell
-# 1. Whole stack: Kafka, TimescaleDB, ingestion gateway (:8081), detection stub, analytics service (:8082)
-docker compose -f infra/compose/docker-compose.yml --profile core --env-file .env up -d --build --wait
+# 1. Whole stack: Kafka, TimescaleDB, ingestion gateway (:8081), detection stub (:8084), analytics service (:8082),
+#    OTel Collector; profile obs adds Tempo (:3200), Prometheus (:9090), Grafana (:3001, admin / grafana_dev_only)
+docker compose -f infra/compose/docker-compose.yml --profile core --profile obs --env-file .env up -d --build --wait
 
 # 2. Send traffic (30 s at 60x speed = 30 minutes of fleet data)
 simulator\.venv\Scripts\python -m fleet_sim live --speed 60 --duration 30
@@ -37,12 +40,14 @@ simulator\.venv\Scripts\python -m fleet_sim live --speed 60 --duration 30
 # 3. Read it back
 curl.exe "http://localhost:8082/api/v1/analytics/instances/checkout-api-01/series?metric=cpuUsagePercent&from=2026-10-15T00:00:00Z&to=2026-10-16T00:00:00Z"
 
-# End-to-end smoke test (gate G1). --clean DELETES the stack's Kafka and database data first.
-simulator\.venv\Scripts\python bench\scripts\smoke_test.py --clean
+# End-to-end smoke test: gate G1, AT-02..04, and with --obs the dashboards and one trace.
+# --clean DELETES the stack's data first.
+simulator\.venv\Scripts\python -m pip install -r bench\requirements.txt    # once: Kafka client for the trace check
+simulator\.venv\Scripts\python bench\scripts\smoke_test.py --clean --obs
 
 # Stop
-docker compose -f infra/compose/docker-compose.yml --profile core down       # keeps data
-docker compose -f infra/compose/docker-compose.yml --profile core down -v    # deletes data volumes too
+docker compose -f infra/compose/docker-compose.yml --profile core --profile obs down       # keeps data
+docker compose -f infra/compose/docker-compose.yml --profile core --profile obs down -v    # deletes data volumes too
 ```
 
 Each folder has its own README with its tests: `simulator/`, `services/ingestion-gateway/`,
@@ -65,7 +70,10 @@ On Linux/CI the `Makefile` offers the same as targets (`make up`, `make smoke`, 
 | Static checks | On Windows, 2026-11-05: Spotless + Checkstyle 0 violations; ruff, ruff format, mypy clean for simulator, detection service and smoke script; import-linter contract kept |
 | CI pipeline and smoke test in CI (gate G1) | GitHub Actions run 42021118733 (2026-11-05), all 6 stages green on a clean Linux runner: unit + ArchUnit tests, integration tests with coverage gates, the 3 images built and scanned, and the smoke test from empty volumes **21/21 checks** (42,000 sent = accepted = rows = distinct eventIds) |
 | Security scans | In CI, 2026-11-05: Gitleaks no leaks (one narrow exception: the SHA-256 of the public dev keys; a planted token was still caught); Semgrep 0 findings (167 rules; planted dangerous code was caught); pip-audit no known vulnerabilities in the declared dependencies (a planted vulnerable dependency was caught); Trivy no HIGH/CRITICAL with a fix in any image, **except 3 CRITICAL Spring Framework 6.2 CVEs accepted until 2026-12-31** because only Spring 7 / Boot 4 fixes them and our code does not use the affected features (guarded by an ArchUnit rule, ADR-0006). **OWASP Dependency-Check has not run yet**: it needs the `NVD_API_KEY` secret, so CI skips it |
-| Makefile | Targets updated, **not run** (no `make` on the Windows machine) |
+| Week 5 observability (B1-B4) | On Windows, 2026-11-30, `smoke_test.py --clean --obs` from empty volumes: **68/68 checks**. The `/metrics` of gateway, detection and analytics each equal the reconciled 42,000; 2,000 sampled scored records keep the trace ID of their raw record with a new span ID; all 19 panel queries of the 2 dashboards return data through Grafana's API; one event followed in Tempo (HTTP POST, R2DBC agent lookup, Kafka publish, detection span; the analytics batch span links to it). Detection: 32 pytest tests, 88 % coverage. Planted bugs caught: readiness ignoring the subscription, the old traceparent forwarded. A real bug was found by the Tempo check (detection image without collector address) |
+| Acceptance tests AT-02..AT-04 | Same run, 17 checks: AT-02 202 body with codes, rejected topic +2, valid events stored; AT-03 401/401/403/403 and nothing published; AT-04 429 with Retry-After for a 1 request/s agent, neighbour unaffected. A planted fault (revoked agent set back to ACTIVE) made AT-03 fail. The gateway's integration tests cover the same rules (week 5 part A, ADR-0007 to ADR-0012) |
+| Week 5 in CI | **Not yet green**: the runs of 2026-11-30 failed before the tests, on Maven Central rate limits (HTTP 429) and one new base-image CVE (fixed). Caching was reworked; see the next CI run |
+| Makefile | Targets **not run and not updated for week 5** (no `make` on the Windows machine) |
 | Shell scripts | `bash -n` syntax check, and they ran successfully inside the containers |
 
 ## Things to know
@@ -73,6 +81,7 @@ On Linux/CI the `Makefile` offers the same as targets (`make up`, `make smoke`, 
 - **Dead-letter topic names.** The spec says `<topic>.dlq.v1` in 8.3 but `telemetry.raw.v1.dlq` in FR-DET-10. The script follows FR-DET-10. Ask the supervisor which form he wants; it is a one-line change.
 - **Image versions** are pinned by tag (`apache/kafka:3.8.1`, `timescale/timescaledb:2.17.2-pg16`). Spec 14.2 asks for digests; that comes with the version lock table (`docs/TECH_STACK.md`) at Gate G0.
 - **Dev passwords** in `.env.example` are for local use only.
+- **Ports on the development machine:** 8080 (Pi-hole) and 3000 are taken, so the gateway uses 8081 and Grafana 3001; 8083 is registered by Windows, so detection uses 8084. If another project holds 5432, set `$env:POSTGRES_PORT="5433"` before `docker compose`.
 - **Simulator reproducibility** holds for the same seed, config and NumPy version. The manifest records the versions.
 
 ## Stage 2 (walking skeleton, spec week 4)
@@ -81,4 +90,4 @@ On Linux/CI the `Makefile` offers the same as targets (`make up`, `make smoke`, 
 2. ~~Analytics writer (Spring Boot): consume, batch-insert into a TimescaleDB hypertable.~~ Done, see `services/analytics-service/README.md`.
 3. ~~A pass-through stub standing in for detection, then an end-to-end smoke test: simulator -> gateway -> Kafka -> database row -> query.~~ Done: `services/detection-service/`, `infra/compose/docker-compose.yml`, `bench/scripts/smoke_test.py`.
 
-**Next (spec 16.2 week 5):** gateway hardening (agent registry in `ingestion_db`, rate limits, rejected topic, gzip, BlockHound) and the observability baseline. The CI pipeline with the smoke test is green (gate G1 complete).
+**Week 5 (spec 16.2):** gateway hardening (ADR-0007 to ADR-0012) and the observability baseline (ADR-0013) are built and verified locally. Next: week 6, data foundation.
