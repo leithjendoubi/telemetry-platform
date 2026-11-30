@@ -411,13 +411,10 @@ def bulk_checks(c: Checks, env: dict[str, str]) -> None:
     c.equal("bulk load: rows in table", rows, first.rows_in_table)
     c.equal("bulk load again: nothing inserted (idempotent)", 0, again.inserted)
     end = start + timedelta(days=2)
-    c.equal(
-        "bulk load: 1-hour aggregate = rows (hierarchy refreshed)",
-        rows,
-        int(
-            sql(f"SELECT coalesce(sum(samples), 0) FROM cagg_service_1h WHERE bucket >= '{start}' AND bucket < '{end}'")  # noqa: S608
-        ),
-    )
+    # dates computed above, no outside input
+    window = f"bucket >= '{start}' AND bucket < '{end}'"
+    hourly = f"SELECT coalesce(sum(samples), 0) FROM cagg_service_1h WHERE {window}"  # noqa: S608
+    c.equal("bulk load: 1-hour aggregate = rows (hierarchy refreshed)", rows, int(sql(hourly)))
 
 
 if __name__ == "__main__":
