@@ -60,22 +60,18 @@ Key spec sections: 6.5 technology stack, 8.1 ingest contract, 8.2 query API, 8.3
 
 ## Current status
 
-**Next session (written 2026-11-05 at the end of the day; start here).**
-- Finished today, all pushed, CI green up to `65fa7bd` (run 42056349180, all 6 stages, smoke test incl. the new
-  `/metrics` check): CI pipeline live (gate G1), week 5 part A complete (A1-A7: rejected topic AT-02, agent registry
-  AT-03, rate limits AT-04, sanitisation, BlockHound, gzip, graceful shutdown), B1 for gateway and analytics, producer
-  timeout 2 s. The last two commits (`3f9f7a2` timeout, `9e0a660` analytics metrics) were pushed at the end; their
-  CI run had not finished: check it first (`gh run list`).
-- Half-done: nothing uncommitted. Week-5 step B1 still lacks the **detection service** (Python): metrics and JSON logs.
-  Spec 6.5 names the OpenTelemetry Python SDK; the stub has no HTTP port yet (health = heartbeat file), so decide
-  between an OTel metrics exporter (to the collector of B3) and a small `/metrics` HTTP endpoint; spec 8.2 lists
-  `/metrics` for all services.
-- Next steps of the week-5 plan: B1 detection, then B2 (OTel Java agent + Python SDK, W3C traceparent over HTTP and
-  Kafka, traceId in the JSON logs), B3 (compose profile `obs`: OTel Collector, Prometheus, Grafana, Tempo), B4
-  (provisioned dashboards "Platform health" and "Pipeline"), C (smoke test runs AT-02..04, README "Honest status").
-- README "Honest status" has NOT been updated for steps A1-B1 yet (rule 7): do it in step C or earlier.
-- Compose stack is stopped (data kept). Start: `docker compose -f infra/compose/docker-compose.yml --profile core
-  --env-file .env up -d --wait`. If the gateway answers 503 with `UNKNOWN_TOPIC_OR_PARTITION`, run `kafka-init`.
+**Next session (written 2026-11-30; start here).**
+- Week 5 is built and verified locally: B1 (detection), B2, B3, B4, C. `smoke_test.py --clean --obs` = 68/68 on
+  Windows (reconciliation, metrics, traces, AT-02..04, all dashboard panels, one event in Tempo). README updated.
+- **CI is not green yet for week 5.** Runs of 2026-11-30 failed before any test: Maven Central HTTP 429 (shared cache
+  key held only the lint plugins) and a new libzstd1 CVE in the python base image (patched). Fix pushed with step C:
+  stage 1 alone saves the Maven cache (`maven-v2-<pom hash>`) after `dependency:go-offline`, the others restore it,
+  and `.mvn/maven.config` retries 8 times. **First thing: `gh run list`, and fix whatever is red before week 6.**
+- Next: week 6 of spec 16.2 (data foundation: schema v1 + Flyway, batched idempotent writer, bulk loader, simulator v1
+  with 7 fault scenarios, confounders and ground truth). Write a week-6 plan section first, like the week-5 one.
+- Compose stack may still be running (profiles core + obs). Start: `$env:POSTGRES_PORT="5433"` (see machine note),
+  then `docker compose -f infra/compose/docker-compose.yml --profile core --profile obs --env-file .env up -d --wait`.
+  If the gateway answers 503 with `UNKNOWN_TOPIC_OR_PARTITION`, run `kafka-init`.
 - Open questions for Leith: (1) the free NVD key for Dependency-Check (`gh secret set NVD_API_KEY`); without it CI
   skips the Java dependency scan. (2) For the supervisor: Spring Boot 4 / ADR-0006 exception expires 2026-12-31;
   dead-letter topic naming (bottom of this file).

@@ -66,8 +66,12 @@ def run(cmd: list[str], **kw) -> str:
     return result.stdout
 
 
+def sql_in(database: str, query: str) -> str:
+    return run(["docker", "exec", DB, "psql", "-U", "postgres", "-d", database, "-tAc", query]).strip()
+
+
 def sql(query: str) -> str:
-    return run(["docker", "exec", DB, "psql", "-U", "postgres", "-d", "analytics_db", "-tAc", query]).strip()
+    return sql_in("analytics_db", query)
 
 
 def topic_records(topic: str) -> int:
@@ -327,7 +331,14 @@ def main() -> int:
         c.equal("trace: raw sample with traceparent", traces.matched, traces.with_headers)
         c.equal("trace: scored continues raw trace", traces.matched, traces.continued)
 
-    # 9. dashboards and traces (week 5 B3/B4), with --obs only
+    # 9. acceptance tests AT-02..AT-04 (spec 15), after the reconciliation because they add events
+    from acceptance import run_all
+
+    log("acceptance tests AT-02, AT-03, AT-04")
+    for check in run_all(lambda q: sql_in("ingestion_db", q), sql, topic_records):
+        c.equal(check.name, check.expected, check.actual)
+
+    # 10. dashboards and traces (week 5 B3/B4), with --obs only
     if args.obs:
         from check_dashboards import Api, check_grafana, check_tempo
 

@@ -30,7 +30,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+      # Maven repository cache: ONLY this job saves it, after downloading every dependency and plugin, so the
+      # later jobs need (almost) nothing from Maven Central, which answers 429 to busy runners (2026-11-30).
+      # A cache entry cannot be changed once saved; a new pom.xml hash gives a new entry.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-v2-${{ hashFiles('**/pom.xml') }}
+      - name: Download Maven dependencies and plugins
+        run: mvn dependency:go-offline -DexcludeReactor=true
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -56,7 +64,8 @@ jobs:
         run: |
           ruff check --config simulator/pyproject.toml bench/scripts
           ruff format --config simulator/pyproject.toml --check bench/scripts
-          mypy bench/scripts/smoke_test.py bench/scripts/trace_check.py bench/scripts/check_dashboards.py
+          mypy bench/scripts/smoke_test.py bench/scripts/trace_check.py bench/scripts/check_dashboards.py \
+            bench/scripts/acceptance.py
 
   unit-tests:
     name: "2. Unit and architecture tests"
@@ -68,7 +77,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-v2-${{ hashFiles('**/pom.xml') }}
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -99,7 +111,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-v2-${{ hashFiles('**/pom.xml') }}
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -146,7 +161,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: maven
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-v2-${{ hashFiles('**/pom.xml') }}
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
