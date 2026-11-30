@@ -59,6 +59,36 @@ COLUMNS = (
     ("gc_pause_ms_min", "gc_pause_ms_min", "real"),
 )
 SOURCE = [c[0] for c in COLUMNS]
+# Constant SQL text (no string building at run time). _check_statements() keeps it in line with COLUMNS.
+CREATE_STAGING = (
+    "CREATE TEMP TABLE staging (event_time timestamptz, event_id uuid, instance_id text, service_name text, "
+    "environment text, region text, cpu_usage_pct real, mem_used_bytes bigint, mem_limit_bytes bigint, "
+    "net_rx_bps real, net_tx_bps real, disk_read_bps real, disk_write_bps real, active_threads integer, "
+    "http_rps real, http_error_pct real, http_p95_ms real, gc_pause_ms_min real) ON COMMIT DROP"
+)
+INSERT_FROM_STAGING = """
+INSERT INTO telemetry_event (event_time, event_id, instance_id, service_name, environment, region,
+    cpu_usage_pct, mem_used_bytes, mem_limit_bytes, net_rx_bps, net_tx_bps, disk_read_bps, disk_write_bps,
+    active_threads, http_rps, http_error_pct, http_p95_ms, gc_pause_ms_min,
+    received_at, scored_at, anomaly_prob, is_anomaly, is_warmup, model_version)
+SELECT event_time, event_id, instance_id, service_name, environment, region,
+    cpu_usage_pct, mem_used_bytes, mem_limit_bytes, net_rx_bps, net_tx_bps, disk_read_bps, disk_write_bps,
+    active_threads, http_rps, http_error_pct, http_p95_ms, gc_pause_ms_min,
+    event_time, event_time, 0, false, false, %s
+FROM staging ON CONFLICT DO NOTHING
+"""
+
+
+def _check_statements() -> None:
+    staging = ", ".join(f"{name} {kind}" for name, _, kind in COLUMNS)
+    if f"({staging})" not in CREATE_STAGING:
+        raise AssertionError("CREATE_STAGING does not match COLUMNS")
+    target = ", ".join(c[1] for c in COLUMNS)
+    if " ".join(INSERT_FROM_STAGING.split()).count(target) != 2:
+        raise AssertionError("INSERT_FROM_STAGING does not match COLUMNS")
+
+
+_check_statements()
 
 
 class LoadError(RuntimeError):
@@ -140,12 +170,10 @@ def batches(path: Path):
 
 def load_file(conn: psycopg.Connection, path: Path, model_version: str) -> tuple[int, int]:
     """(rows in the file, rows inserted). One transaction per file."""
-    staging = ", ".join(f"{name} {kind}" for name, _, kind in COLUMNS)
-    target = ", ".join(c[1] for c in COLUMNS)
     rows = 0
     with conn.transaction():
-        conn.execute(f"CREATE TEMP TABLE staging ({staging}) ON COMMIT DROP")
-        with conn.cursor().copy(f"COPY staging FROM STDIN WITH (FORMAT csv)") as copy:  # noqa: F541
+        conn.execute(CREATE_STAGING)
+        with conn.cursor().copy("COPY staging FROM STDIN WITH (FORMAT csv)") as copy:
             for batch in batches(path):
                 buffer = io.BytesIO()
                 pacsv.write_csv(
@@ -153,12 +181,7 @@ def load_file(conn: psycopg.Connection, path: Path, model_version: str) -> tuple
                 )
                 copy.write(buffer.getvalue())
                 rows += batch.num_rows
-        inserted = conn.execute(
-            f"INSERT INTO telemetry_event ({target}, received_at, scored_at, anomaly_prob, is_anomaly, "  # noqa: S608
-            f"is_warmup, model_version) SELECT {target}, event_time, event_time, 0, false, false, %s "
-            "FROM staging ON CONFLICT DO NOTHING",
-            (model_version,),
-        ).rowcount
+        inserted = conn.execute(INSERT_FROM_STAGING, (model_version,)).rowcount
     return rows, inserted
 
 

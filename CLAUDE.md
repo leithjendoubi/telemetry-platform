@@ -72,7 +72,7 @@ Key spec sections: 6.5 technology stack, 8.1 ingest contract, 8.2 query API, 8.3
   `dependency:go-offline`, the other jobs restore it, and `.mvn/maven.config` retries 8 times.
 - Next: week 6 of spec 16.2 (data foundation: schema v1 + Flyway, batched idempotent writer, bulk loader, simulator v1
   with 7 fault scenarios, confounders and ground truth). Write a week-6 plan section first, like the week-5 one.
-- Compose stack may still be running (profiles core + obs). Start: `$env:POSTGRES_PORT="5433"` (see machine note),
+- Compose stack may still be running (profiles core + obs). Start: `$env:POSTGRES_PORT="5434"` (see machine note),
   then `docker compose -f infra/compose/docker-compose.yml --profile core --profile obs --env-file .env up -d --wait`.
   If the gateway answers 503 with `UNKNOWN_TOPIC_OR_PARTITION`, run `kafka-init`.
 - Open questions for Leith: (1) the free NVD key for Dependency-Check (`gh secret set NVD_API_KEY`); without it CI
@@ -261,7 +261,7 @@ Progress:
   green; smoke test 25/25 (new: detection ready, scored = accepted, analytics rows = accepted). Planted bug caught
   (ready ignoring subscription).
 - Machine note 2026-11-30: another of Leith's compose projects (`ecbwh-*`: Airflow, Postgres, Metabase) starts with
-  Docker Desktop and holds ports 5432 and 8080. Do not stop it; run this stack with `$env:POSTGRES_PORT="5433"`.
+  Docker Desktop and holds ports 5432 and 8080. Do not stop it. Since 2026-11-30 evening a Windows-installed PostgreSQL (process `postgres`, not Docker) also listens on **5433**; run this stack with `$env:POSTGRES_PORT="5434"` (host tools such as the bulk loader read the same variable).
 - B2 done 2026-11-30 (ADR-0013): OTel Java agent 2.34.0 in both Java images (pinned SHA-256), OTel Python SDK 1.45 in
   detection (CONSUMER span per record, new traceparent on the scored record), OTel Collector 0.166.0 in profiles
   core+obs (`infra/observability/otel-collector/config.yaml`, exports to `tempo:4317`). Logs: `trace_id`/`span_id`
