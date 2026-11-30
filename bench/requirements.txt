@@ -1,3 +1,4 @@
-# Extra packages for bench/scripts (the smoke test's trace check reads Kafka headers). Install into the
+# Extra packages for bench/scripts (the smoke test's trace check reads Kafka headers; the bulk loader uses COPY). Install into the
 # simulator venv:  simulator\.venv\Scripts\python -m pip install -r bench\requirements.txt
 confluent-kafka>=2.6,<3
+psycopg[binary]>=3.2,<4
