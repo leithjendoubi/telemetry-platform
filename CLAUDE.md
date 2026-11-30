@@ -63,10 +63,10 @@ Key spec sections: 6.5 technology stack, 8.1 ingest contract, 8.2 query API, 8.3
 **Next session (written 2026-11-30; start here).**
 - Week 5 is built and verified locally: B1 (detection), B2, B3, B4, C. `smoke_test.py --clean --obs` = 68/68 on
   Windows (reconciliation, metrics, traces, AT-02..04, all dashboard panels, one event in Tempo). README updated.
-- **CI is not green yet for week 5.** Runs of 2026-11-30 failed before any test: Maven Central HTTP 429 (shared cache
-  key held only the lint plugins) and a new libzstd1 CVE in the python base image (patched). Fix pushed with step C:
-  stage 1 alone saves the Maven cache (`maven-v2-<pom hash>`) after `dependency:go-offline`, the others restore it,
-  and `.mvn/maven.config` retries 8 times. **First thing: `gh run list`, and fix whatever is red before week 6.**
+- CI green for week 5: run 46454973816 (`4605116`), all 6 stages, CI smoke test `--obs` 68/68. Earlier red runs of
+  2026-11-30 were Maven Central HTTP 429 (the shared cache key held only the lint plugins) and a new libzstd1 CVE in
+  the python base image (patched). Now stage 1 alone saves the Maven cache (`maven-v2-<pom hash>`) after
+  `dependency:go-offline`, the other jobs restore it, and `.mvn/maven.config` retries 8 times.
 - Next: week 6 of spec 16.2 (data foundation: schema v1 + Flyway, batched idempotent writer, bulk loader, simulator v1
   with 7 fault scenarios, confounders and ground truth). Write a week-6 plan section first, like the week-5 one.
 - Compose stack may still be running (profiles core + obs). Start: `$env:POSTGRES_PORT="5433"` (see machine note),
