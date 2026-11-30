@@ -23,8 +23,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from confluent_kafka import Consumer, KafkaError, KafkaException, Message, Producer, TopicPartition
+from opentelemetry import trace
+from opentelemetry.trace import SpanKind, Status, StatusCode
 
-from . import __version__
+from . import __version__, tracing
 from .config import Settings
 from .http_api import LoopHealth
 from .metrics import DetectionMetrics
@@ -78,9 +80,15 @@ class Stats:
 
 
 class DetectionStub:
-    def __init__(self, settings: Settings, clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+    def __init__(
+        self,
+        settings: Settings,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        tracer: trace.Tracer | None = None,
+    ):
         self.settings = settings
         self.clock = clock
+        self.tracer = tracer or trace.get_tracer("detection_service", __version__)
         self.stats = Stats()
         self.metrics = DetectionMetrics(STUB_MODEL_VERSION, STUB_FEATURE_SET_VERSION)
         self.health = LoopHealth()
@@ -179,13 +187,32 @@ class DetectionStub:
         self._batch_scored = self._batch_dead = self._batch_positive = self._batch_warmup = 0
 
     def _handle(self, msg: Message) -> None:
+        """One record, inside a CONSUMER span that continues the producer's trace (ADR-0013)."""
+        with self.tracer.start_as_current_span(
+            f"{msg.topic()} process",
+            context=tracing.extract(_headers_of(msg)),
+            kind=SpanKind.CONSUMER,
+            attributes={
+                "messaging.system": "kafka",
+                "messaging.operation.type": "process",
+                "messaging.destination.name": msg.topic() or "",
+                "messaging.destination.partition.id": str(msg.partition()),
+                "messaging.kafka.offset": msg.offset() or 0,
+                "messaging.consumer.group.name": self.settings.group_id,
+            },
+        ) as span:
+            self._handle_in_span(msg, span)
+
+    def _handle_in_span(self, msg: Message, span: trace.Span) -> None:
         t0 = time.perf_counter()
         try:
             raw = parse_raw(msg.value(), self.validator)
         except PoisonRecord as err:
             self._stage_s["parse"] += time.perf_counter() - t0
+            span.set_status(Status(StatusCode.ERROR, "poison record"))
             self._dead_letter(msg, str(err))
             return
+        span.set_attribute("telemetry.event_id", raw["eventId"])
         t1 = time.perf_counter()
         scored = score(raw, self.clock())
         self._stage_s["parse"] += t1 - t0
@@ -197,10 +224,8 @@ class DetectionStub:
             ("schema-version", SCHEMA_VERSION.encode()),
             ("produced-at", iso_ms(self.clock()).encode()),
             ("producer", PRODUCER_NAME.encode()),
+            *tracing.inject(),  # traceparent of this span: analytics continues the same trace
         ]
-        for name, value in _headers_of(msg):
-            if name == "traceparent" and value is not None:
-                headers.append((name, value))
         self.producer.produce(
             self.settings.output_topic,
             key=raw["resource"]["instanceId"].encode("utf-8"),

@@ -56,7 +56,7 @@ jobs:
         run: |
           ruff check --config simulator/pyproject.toml bench/scripts
           ruff format --config simulator/pyproject.toml --check bench/scripts
-          mypy bench/scripts/smoke_test.py
+          mypy bench/scripts/smoke_test.py bench/scripts/trace_check.py
 
   unit-tests:
     name: "2. Unit and architecture tests"
@@ -172,8 +172,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Install simulator
-        run: pip install -e simulator
+      - name: Install simulator and bench packages
+        run: pip install -e simulator -r bench/requirements.txt
       - name: Run the smoke test from empty volumes
         run: |
           cp .env.example .env

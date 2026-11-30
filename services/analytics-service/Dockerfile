@@ -21,6 +21,12 @@ FROM eclipse-temurin:21.0.12.1_1-jre
 RUN apt-get update && apt-get install -y --only-upgrade --no-install-recommends apt libapt-pkg7.0 \
  && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+# OpenTelemetry Java agent (spec 6.5, 12.1; ADR-0013): traces for HTTP, Kafka and the database, W3C traceparent in
+# Kafka headers, trace_id/span_id in the log context. Pinned version, checked against Maven Central's SHA-256.
+# --chmod also applies to the new /otel directory, so it must keep the x bit (444 made the jar unreadable).
+ADD --chmod=755 --checksum=sha256:da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d \
+    https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/2.34.0/opentelemetry-javaagent-2.34.0.jar \
+    /otel/opentelemetry-javaagent.jar
 WORKDIR /app
 COPY --from=build /layers/dependencies/ ./
 COPY --from=build /layers/spring-boot-loader/ ./
@@ -30,4 +36,10 @@ USER 10001
 EXPOSE 8082
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=5 \
   CMD curl -fsS http://localhost:8082/health/ready || exit 1
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60", "org.springframework.boot.loader.launch.JarLauncher"]
+ENV OTEL_SERVICE_NAME=analytics-service \
+    OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 \
+    OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
+    OTEL_METRICS_EXPORTER=none \
+    OTEL_LOGS_EXPORTER=none
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=60", "-javaagent:/otel/opentelemetry-javaagent.jar", \
+            "org.springframework.boot.loader.launch.JarLauncher"]

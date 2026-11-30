@@ -1,0 +1,48 @@
+# OpenTelemetry Collector (spec 12.1, ADR-0013). Every service sends its traces here over OTLP/HTTP (:4318);
+# the collector batches them and forwards them to Tempo (compose profile "obs", week 5 step B3).
+# Metrics are NOT routed through here: Prometheus scrapes each service's /metrics (spec 8.2).
+#
+# Without the obs profile Tempo is absent: the collector then retries for a while and drops the spans. The
+# services are never slowed down by that, because their exporters only talk to this collector.
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+processors:
+  memory_limiter:            # first in the pipeline: refuses data before the container runs out of memory
+    check_interval: 1s
+    limit_mib: 200
+    spike_limit_mib: 50
+  batch:
+    send_batch_size: 1024
+    timeout: 2s
+
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true         # container network only
+    sending_queue:
+      queue_size: 2000
+    retry_on_failure:
+      max_elapsed_time: 60s
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      encoding: json
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp/tempo]

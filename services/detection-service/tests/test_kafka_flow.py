@@ -17,6 +17,10 @@ from dataclasses import replace
 import pytest
 from confluent_kafka import Consumer, KafkaError, KafkaException, Producer, TopicPartition
 from confluent_kafka.admin import AdminClient, NewTopic
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.trace import SpanKind
 
 from detection_service.config import Settings
 from detection_service.service import DeliveryFailed, DetectionStub
@@ -161,7 +165,10 @@ def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
     sent_ids = produce_raw(topics["input"], raw_example, n)
     heartbeat = tmp_path / "heartbeat"
     settings = settings_for(topics, heartbeat_file=heartbeat)
-    stub = DetectionStub(settings)
+    spans = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(spans))
+    stub = DetectionStub(settings, tracer=provider.get_tracer("test"))
     stop, thread, box = run_in_thread(stub)
     try:
         assert wait_for(lambda: committed_total(settings) == n + 1), (
@@ -185,6 +192,16 @@ def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
     assert m.batch_size._sum.get() == n + 1
     assert stub.health.subscribed
 
+    finished = spans.get_finished_spans()
+    assert len(finished) == n + 1, "one span per record, poison included"
+    assert all(s.kind == SpanKind.CONSUMER and s.name == f"{topics['input']} process" for s in finished)
+    valid = [s for s in finished if s.status.is_ok]
+    assert len(valid) == n, "only the poison record's span is marked as an error"
+    # the valid records carry the producer's traceparent; the poison record has none and starts a new trace
+    assert {format(s.context.trace_id, "032x") for s in valid} == {"0af7651916cd43dd8448eb211c80319c"}
+    assert {format(s.parent.span_id, "016x") for s in valid if s.parent} == {"b7ad6b7169203331"}
+    span_ids = {format(s.context.span_id, "016x") for s in finished}
+
     scored = read_all(topics["output"], n)
     assert len(scored) == n, "exactly one scored record per valid raw record"
     values = [json.loads(m.value()) for m in scored]
@@ -196,7 +213,11 @@ def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
         assert headers["event-type"] == b"TelemetryScored"
         assert headers["schema-version"] == b"1.0"
         assert headers["producer"] == b"detection-service/0.1.0"
-        assert headers["traceparent"].startswith(b"00-0af7651916cd43dd")
+        # same trace as the gateway's record, but the parent is now the detection span (ADR-0013)
+        trace_id, span_id = headers["traceparent"].decode().split("-")[1:3]
+        assert trace_id == "0af7651916cd43dd8448eb211c80319c"
+        assert span_id != "b7ad6b7169203331"
+        assert span_id in span_ids
         assert v["prediction"]["modelVersion"] == "stub-0"
 
     dlq = read_all(topics["dlq"], 1)

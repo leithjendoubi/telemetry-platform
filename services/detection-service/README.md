@@ -30,6 +30,9 @@ poll up to 500 records -> for each: check it against the raw contract
   `detection_inference_duration_seconds{stage=parse|score|publish}`, `detection_consumer_lag_records`,
   `detection_model_info{model_version,feature_set_version}`. Counters move only after the offsets are committed.
   Port 8083 is avoided: Windows registers it on the development machine.
+- **Traces** (week 5, B2, ADR-0013): OpenTelemetry SDK; one CONSUMER span per record, child of the record's
+  `traceparent`; the scored record carries the new span's traceparent. Exports OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`
+  (`otel-collector:4318` in compose); `OTEL_TRACES_EXPORTER=none` turns export off. Logs carry `trace_id`/`span_id`.
 
 **Not in the stub:** `/v1/predict` and `/v1/model` (FR-DET-05), model loading, rolling windows, warmup flags, PSI,
 episodes. They come with the real service.
@@ -51,7 +54,7 @@ episodes. They come with the real service.
 py -3.12 -m venv .venv                          # once
 .venv\Scripts\python -m pip install -e ".[dev]" # once
 
-.venv\Scripts\python -m pytest -v               # 26 tests; the 3 Kafka tests need the compose Kafka running
+.venv\Scripts\python -m pytest -v               # 32 tests; the 3 Kafka tests need the compose Kafka running
 .venv\Scripts\python -m detection_service       # runs until Ctrl+C
 ```
 
@@ -61,6 +64,7 @@ py -3.12 -m venv .venv                          # once
 |------|----------------|
 | `tests/test_scoring.py` | output matches the scored contract; raw fields pass through unchanged; broken inputs are recognised as poison |
 | `tests/test_observability.py` | probes follow the loop (live, ready, stuck), `/metrics` serves the catalogue, logs are one JSON object per line |
+| `tests/test_tracing.py` | trace context in and out of Kafka headers, new trace when missing or broken, trace IDs in the logs |
 | `tests/test_kafka_flow.py` | against the real compose Kafka, on throw-away topics: N raw records give exactly N scored records with the right key and headers, the poison record lands in the DLQ, offsets are committed, a restart redoes nothing, the metrics equal the committed work, the lag gauge counts unread records; and when Kafka refuses the outputs, nothing is committed or counted |
 
 The Kafka tests are **skipped** (not failed) when Kafka is not reachable on `localhost:9092`; `pytest -rs` shows why.
