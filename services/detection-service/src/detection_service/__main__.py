@@ -7,7 +7,7 @@ import signal
 import sys
 import threading
 
-from . import logs
+from . import logs, tracing
 from .config import Settings
 from .http_api import HttpApi
 from .service import DeliveryFailed, DetectionStub
@@ -15,6 +15,7 @@ from .service import DeliveryFailed, DetectionStub
 
 def main() -> int:
     logs.configure()
+    provider = tracing.configure()
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
@@ -32,6 +33,7 @@ def main() -> int:
     finally:
         if api is not None:
             api.stop()
+        provider.shutdown()  # sends the spans still in the buffer
     return 0
 
 

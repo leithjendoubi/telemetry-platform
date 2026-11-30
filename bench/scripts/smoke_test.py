@@ -307,6 +307,18 @@ def main() -> int:
         ),
     )
 
+    # 8. traces (ADR-0013): every scored record continues the trace of its raw record
+    try:
+        from trace_check import check as trace_check
+    except ImportError as err:  # confluent-kafka missing: see bench/requirements.txt
+        c.true("trace: scored continues raw trace", False, f"not run: {err.name} missing")
+    else:
+        sample = min(2000, accepted)
+        traces = trace_check(limit=sample)
+        c.equal("trace: raw sample found in scored", sample, traces.matched)
+        c.equal("trace: raw sample with traceparent", traces.matched, traces.with_headers)
+        c.equal("trace: scored continues raw trace", traces.matched, traces.continued)
+
     return 0 if c.report() else 1
 
 

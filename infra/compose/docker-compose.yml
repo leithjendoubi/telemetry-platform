@@ -86,6 +86,19 @@ services:
       retries: 20
       start_period: 10s
 
+  # OpenTelemetry Collector (spec 12.1, ADR-0013): receives the services' traces (OTLP), forwards them to Tempo
+  # (profile obs). In "core" too, so the services always have somewhere to send their spans.
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    container_name: telemetry-otel-collector
+    hostname: otel-collector
+    profiles: ["core", "obs"]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ../observability/otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
+    read_only: true
+    restart: unless-stopped
+
   # ---------------------------------------------------------------- application services (Stage 2)
   # Images are built from the repository root (they need libs/telemetry-contracts).
   # read_only + tmpfs /tmp: the containers cannot change their own file system (spec 14.2).

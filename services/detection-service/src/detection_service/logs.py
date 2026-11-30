@@ -4,7 +4,9 @@ One line per record, for example:
 {"@timestamp":"2026-11-05T15:00:00.123Z","log":{"level":"INFO","logger":"detection_service"},
  "process":{"thread":{"name":"MainThread"}},"service":{"name":"detection-service","version":"0.1.0"},
  "message":"...","ecs":{"version":"8.11"}}
-Trace and span IDs are added in week 5 step B2 (OpenTelemetry).
+Inside an OpenTelemetry span the line also carries "trace_id" and "span_id" as top-level fields: the names
+the OpenTelemetry Java agent writes into the Spring services' logs, so one search finds an event everywhere
+(ADR-0013).
 """
 
 from __future__ import annotations
@@ -12,6 +14,8 @@ from __future__ import annotations
 import json
 import logging
 from datetime import UTC, datetime
+
+from opentelemetry import trace
 
 from . import __version__
 
@@ -29,10 +33,14 @@ class EcsJsonFormatter(logging.Formatter):
             "message": record.getMessage(),
             "ecs": {"version": "8.11"},
         }
-        trace_id = getattr(record, "trace_id", None)
+        trace_id, span_id = getattr(record, "trace_id", None), getattr(record, "span_id", "")
+        if not trace_id:  # the handler runs in the logging thread, so the current span is the caller's
+            ctx = trace.get_current_span().get_span_context()
+            if ctx.is_valid:
+                trace_id, span_id = format(ctx.trace_id, "032x"), format(ctx.span_id, "016x")
         if trace_id:
-            doc["trace"] = {"id": trace_id}
-            doc["span"] = {"id": getattr(record, "span_id", "")}
+            doc["trace_id"] = trace_id
+            doc["span_id"] = span_id
         if record.exc_info:
             doc["error"] = {"stack_trace": self.formatException(record.exc_info)}
         return json.dumps(doc, ensure_ascii=False, separators=(",", ":"))

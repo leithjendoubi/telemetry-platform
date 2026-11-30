@@ -263,6 +263,12 @@ Progress:
   (ready ignoring subscription).
 - Machine note 2026-11-30: another of Leith's compose projects (`ecbwh-*`: Airflow, Postgres, Metabase) starts with
   Docker Desktop and holds ports 5432 and 8080. Do not stop it; run this stack with `$env:POSTGRES_PORT="5433"`.
+- B2 done 2026-11-30 (ADR-0013): OTel Java agent 2.34.0 in both Java images (pinned SHA-256), OTel Python SDK 1.45 in
+  detection (CONSUMER span per record, new traceparent on the scored record), OTel Collector 0.166.0 in profiles
+  core+obs (`infra/observability/otel-collector/config.yaml`, exports to `tempo:4317`). Logs: `trace_id`/`span_id`
+  top-level in all services. Smoke test 28/28 incl. 2,000 sampled records keeping their trace ID
+  (`bench/scripts/trace_check.py`, needs `bench/requirements.txt`). Planted bug caught (old traceparent forwarded).
+  Commit messages: write the file with `[IO.File]::WriteAllText` (PowerShell `Set-Content -Encoding utf8` adds a BOM).
 - Repository visibility: **public, decided by Leith on 2026-11-05** ("keep it public").
 
 ## Stage 2 plan: walking skeleton (spec 16.2, week 4)

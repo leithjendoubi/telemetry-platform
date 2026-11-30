@@ -97,7 +97,7 @@ def test_logs_are_one_json_object_per_line_in_ecs_shape():
     assert doc["log"] == {"level": "WARNING", "logger": "detection_service"}
     assert doc["message"] == "lag 42"
     assert doc["service"] == {"name": "detection-service", "version": "0.1.0"}
-    assert doc["trace"]["id"] == "0af7651916cd43dd8448eb211c80319c"
+    assert doc["trace_id"] == "0af7651916cd43dd8448eb211c80319c"
     assert doc["@timestamp"].endswith("Z")
 
 
