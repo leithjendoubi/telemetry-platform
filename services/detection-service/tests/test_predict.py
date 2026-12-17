@@ -87,6 +87,70 @@ def test_limits_of_the_contract(validator, event):
     assert "/events/0/metrics/cpuUsagePercent" in answer["detail"]
 
 
+def _chunked_post(port: int, payload: bytes, chunk: int = 1000) -> tuple[int, bytes]:
+    """POST with Transfer-Encoding: chunked, as Java's HttpClient sends a streamed body (found in week 7)."""
+    import socket
+
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+        head = (
+            "POST /v1/predict HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+            "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+        )
+        s.sendall(head.encode())
+        for i in range(0, len(payload), chunk):
+            part = payload[i : i + chunk]
+            s.sendall(f"{len(part):x}\r\n".encode() + part + b"\r\n")
+        s.sendall(b"0\r\n\r\n")
+        answer = b""
+        while data := s.recv(65536):
+            answer += data
+    status = int(answer.split(b" ", 2)[1])
+    return status, answer.split(b"\r\n\r\n", 1)[1]
+
+
+def test_chunked_request_bodies_are_read(validator, event):
+    api = HttpApi(
+        "127.0.0.1", 0, LoopHealth(), DetectionMetrics("stub-0", "none").registry,
+        lambda raw: handle_predict(raw, validator, NOW),
+    ).start()  # fmt: skip
+    try:
+        status, answer = _chunked_post(api.port, body([event] * 3), chunk=700)
+        assert status == 200
+        assert len(json.loads(answer)["predictions"]) == 3
+        status, _ = _chunked_post(api.port, b"x" * (256 * 1024 + 10), chunk=64 * 1024)
+        assert status == 413
+    finally:
+        api.stop()
+
+
+def test_one_connection_serves_several_requests(validator, event):
+    """Keep-alive (HTTP/1.1): B0 reuses connections; an HTTP/1.0 server closed them (week 7 finding)."""
+    import http.client
+
+    api = HttpApi(
+        "127.0.0.1", 0, LoopHealth(), DetectionMetrics("stub-0", "none").registry,
+        lambda raw: handle_predict(raw, validator, NOW),
+    ).start()  # fmt: skip
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", api.port, timeout=5)
+        for _ in range(3):
+            conn.request(
+                "POST", "/v1/predict", body=body([event]), headers={"Content-Type": "application/json"}
+            )
+            answer = conn.getresponse()
+            assert answer.status == 200
+            assert answer.version == 11
+            answer.read()
+        sock = conn.sock
+        assert sock is not None, "the server kept the connection open"
+        conn.request("GET", "/health/live")
+        assert conn.getresponse().status in (200, 503)
+        assert conn.sock is sock, "same socket for every request"
+        conn.close()
+    finally:
+        api.stop()
+
+
 def test_over_http_with_latency_metric(validator, event):
     metrics = DetectionMetrics("stub-0", "none")
 

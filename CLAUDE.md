@@ -351,7 +351,16 @@ Steps: X1 shared validation module; X2 predict contract + endpoint; X3 B0; X4 JM
 reconciliation scripts; X5 rehearsal (short L1 against gateway and B0), D1 generated, loaded, compression measured.
 
 Progress:
-- (none yet)
+- X1-X3 done 2026-11-30 (`bc0eda5`, `0476923`, CI green).
+- X4-X5 done 2026-12-17 (ADR-0016): B0 trial found two HTTP bugs between B0 and detection (h2c upgrade + chunked body
+  vs an HTTP/1.0 server closing connections; 1.5 % 503), fixed on both sides with tests; trials at 50 req/s now pass
+  for both with exact accounting. `bench/tests` (6). D1 generated twice, identical hashes: 19,756,092 rows, 1,652
+  incidents, **1.20 % positive** (schedule for 2026-12-07.. implies 1.21 %; kept). Simulator 1.0.0, generator label
+  `v1-faults-confounders`. Disk only ~28 GB free: loaded 3 of 10 days (5.93M rows, 14,200 rows/s,
+  `bulk_load.py --days 3`), compression 5.7:1 (788 MB -> 138 MB per day chunk; spec estimates 300 MB per chunk:
+  check in week 14). Results: `bench/results/d1-load-rehearsal/`, `trial-*-50/`.
+- Docker note 2026-12-17: Leith's `realtime-market-pipeline` compose project starts with Docker Desktop and holds
+  port **9090** (and 3030, 4040, 5442, 8000, 29092). Do not stop it; with profile `obs` set `$env:PROMETHEUS_PORT="9091"`.
 
 ## Stage 2 plan: walking skeleton (spec 16.2, week 4)
 Goal (gate G1): **simulator -> gateway -> Kafka -> pass-through stub -> analytics writer ->

@@ -2,3 +2,4 @@
 # simulator venv:  simulator\.venv\Scripts\python -m pip install -r bench\requirements.txt
 confluent-kafka>=2.6,<3
 psycopg[binary]>=3.2,<4
+numpy>=2,<3            # latency_report.py: percentiles from the raw JMeter samples

@@ -61,13 +61,14 @@ jobs:
           ruff check .
           ruff format --check .
           mypy
-      - name: Smoke-test script lint (uses the simulator's rules)
+      - name: Bench scripts lint (bench/ruff.toml extends the simulator's rules)
         run: |
-          ruff check --config simulator/pyproject.toml bench/scripts
-          ruff format --config simulator/pyproject.toml --check bench/scripts
+          ruff check bench
+          ruff format --check bench
           pip install -r bench/requirements.txt
           mypy bench/scripts/smoke_test.py bench/scripts/trace_check.py bench/scripts/check_dashboards.py \
-            bench/scripts/acceptance.py bench/scripts/bulk_load.py
+            bench/scripts/acceptance.py bench/scripts/bulk_load.py bench/scripts/latency_report.py \
+            bench/scripts/make_corpus.py bench/scripts/run_load.py
 
   unit-tests:
     name: "2. Unit and architecture tests"
@@ -93,6 +94,10 @@ jobs:
       - name: Simulator tests (contract validation included)
         working-directory: simulator
         run: pytest -q
+      - name: Bench tool tests (latency report, corpus, accounting window)
+        run: |
+          pip install -r bench/requirements.txt
+          pytest -q -p no:cacheprovider bench/tests
       - name: Detection service tests without Kafka
         working-directory: services/detection-service
         # the 80 % coverage gate runs in stage 5, where the Kafka tests run too

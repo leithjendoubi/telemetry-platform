@@ -78,6 +78,7 @@ On Linux/CI the `Makefile` offers the same as targets (`make up`, `make smoke`, 
 | Week 5 in CI | GitHub Actions run 46454973816 (2026-11-30), all 6 stages green on a clean Linux runner, smoke test with `--obs` **68/68 checks** (incl. AT-02..04, dashboards, Tempo trace). The two runs before it failed before any test ran: Maven Central rate limits (HTTP 429, fixed by reworking the Maven cache) and a new HIGH CVE in the Python base image (patched, ADR-free: same pattern as the Java images) |
 | Simulator v1 (week 6) | 2026-11-30, Windows: 113 pytest tests pass (1 expected skip). They check every incident record against the contract and its rules over D1's 10 days; label prevalence 1.49 % (spec 1.0-2.0 %); about 15 % self-healing; no overlap per instance, also across midnight; the first 60-s SLO breach within one sample of the recorded failure; self-healing incidents, normal traffic and confounders never breach; the signature of every scenario; B1 leaves latency and errors bit-identical; B5 rates; live delivery of late and duplicated events. Planted bugs caught: cross-midnight overlap, early breach, S6 CPU rising, B1 latency moving, a missing time-order rule, unknown config keys |
 | Schema v1 and bulk loader (week 6) | 2026-11-30: `AnalyticsIT` 12/12 against TimescaleDB 2.17.2 (policy values, exact roll-up through all 4 aggregates, real-time aggregation, replay into a compressed chunk skipped); planted `max(samples)` caught. Loader against the compose stack: 225,817 rows in 12.8 s (17,700 rows/s), reload inserts 0, aggregates = raw rows, old dataset refused by the retention guard, CSV and Parquet both load. Local smoke test `--clean --obs` **70/70** with 119 duplicated and 99 late deliveries (before the bulk-load step was added; that step was run on its own: 4/4, and its planted bug, a missing aggregate refresh, was caught) |
+| Week 7: B0, load tooling, D1 | 2026-12-17, Windows: B0 trial at 50 requests/s first gave 1.5 % `503` (two HTTP connection bugs between B0 and detection, fixed on both sides with tests, ADR-0016); after the fix B0 and the platform both pass a 40-s trial with 0 % `5xx` and exact event accounting (2,020 and 2,017 events). These are **rehearsal** numbers on the development machine, not spec 13.1 results. `bench/tests`: 6 tests, planted bug caught. D1 generated twice with identical hashes (19,756,092 rows, 1.20 % positive); 3 of its 10 days bulk-loaded (5.93M rows, 14,200 rows/s) and compressed 5.7 : 1. Full `mvn verify` green |
 | Makefile | Targets **not run and not updated since week 4** (no `make` on the Windows machine) |
 | Shell scripts | `bash -n` syntax check, and they ran successfully inside the containers |
 
@@ -98,4 +99,9 @@ On Linux/CI the `Makefile` offers the same as targets (`make up`, `make smoke`, 
 **Week 5 (spec 16.2):** gateway hardening (ADR-0007 to ADR-0012) and the observability baseline (ADR-0013) are built and verified locally.
 
 **Week 6 (spec 16.2):** data foundation: simulator v1 with fault injection and ground truth (ADR-0014), schema v1 and
-the bulk loader (ADR-0015). Next: week 7.
+the bulk loader (ADR-0015).
+
+**Week 7 (spec 16.2):** baseline B0, the JMeter method of spec 13.1 with event accounting, and dataset D1 with its
+manifest (`bench/datasets/d1/`, ADR-0016). One load run:
+`simulator\.venv\Scripts\python bench\scripts\run_load.py --target platform --rate 50 --duration 40 --warmup 10`
+(`--target b0` needs the compose profile `bench`).

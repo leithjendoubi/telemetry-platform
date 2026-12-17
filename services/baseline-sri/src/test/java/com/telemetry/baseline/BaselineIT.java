@@ -276,7 +276,12 @@ class BaselineIT {
                 JsonNode request = MAPPER.readTree(exchange.getRequestBody());
                 byte[] out;
                 int status;
-                if (DETECTION_FAILS.get()) {
+                boolean chunked =
+                        "chunked".equalsIgnoreCase(exchange.getRequestHeaders().getFirst("Transfer-Encoding"));
+                if (chunked) { // B0 must send a sized body (a chunked one broke the real detection server, week 7)
+                    status = 411;
+                    out = "{\"status\":411,\"title\":\"Length Required\"}".getBytes(StandardCharsets.UTF_8);
+                } else if (DETECTION_FAILS.get()) {
                     status = 500;
                     out = "{\"status\":500,\"title\":\"boom\"}".getBytes(StandardCharsets.UTF_8);
                 } else {

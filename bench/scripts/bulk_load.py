@@ -129,10 +129,11 @@ def default_dsn() -> str:
     )
 
 
-def read_manifest(dataset: Path, verify: bool = True) -> dict:
+def read_manifest(dataset: Path, verify: bool = True, days: int | None = None) -> dict:
+    """The manifest; with verify, the SHA-256 of the day files to load (the first `days`, default all)."""
     manifest = json.loads((dataset / "manifest.json").read_text(encoding="utf-8"))
     if verify:
-        for f in manifest["files"]:
+        for f in manifest["files"][:days]:
             digest = hashlib.sha256((dataset / f["path"]).read_bytes()).hexdigest()
             if digest != f["sha256"]:
                 raise LoadError(f"{f['path']}: SHA-256 differs from the manifest (file changed or damaged)")
@@ -198,15 +199,19 @@ def refresh_aggregates(conn: psycopg.Connection, start: date, end: date) -> None
         )
 
 
-def load(dataset: Path, dsn: str, model_version: str = MODEL_VERSION, log=print) -> LoadReport:
-    manifest = read_manifest(dataset)
+def load(
+    dataset: Path, dsn: str, model_version: str = MODEL_VERSION, log=print, days: int | None = None
+) -> LoadReport:
+    """Load the dataset, or only its first `days` day files (a partial load for a machine short of disk)."""
+    manifest = read_manifest(dataset, days=days)
     start = date.fromisoformat(manifest["dataset"]["start"])
-    end = start + timedelta(days=manifest["dataset"]["days"])
+    days = min(days or manifest["dataset"]["days"], manifest["dataset"]["days"])
+    end = start + timedelta(days=days)
     files: list[FileResult] = []
     began = time.perf_counter()
     with psycopg.connect(dsn, autocommit=True) as conn:
         check_retention(conn, manifest)
-        for f in manifest["files"]:
+        for f in manifest["files"][:days]:
             t0 = time.perf_counter()
             rows, inserted = load_file(conn, dataset / f["path"], model_version)
             if rows != f["rows"]:
@@ -242,9 +247,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("dataset", type=Path, help="directory with manifest.json (fleet_sim generate --out)")
     parser.add_argument("--dsn", default=default_dsn(), help="libpq connection string (default: from env)")
     parser.add_argument("--model-version", default=MODEL_VERSION)
+    parser.add_argument("--days", type=int, help="load only the first N day files (default: all)")
     args = parser.parse_args(argv)
     try:
-        report = load(args.dataset, args.dsn, args.model_version, log=lambda m: print(m, file=sys.stderr))
+        say = lambda m: print(m, file=sys.stderr)  # noqa: E731 - progress goes to stderr, the report to stdout
+        report = load(args.dataset, args.dsn, args.model_version, log=say, days=args.days)
     except (LoadError, OSError, psycopg.Error) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2

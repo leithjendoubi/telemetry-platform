@@ -5,6 +5,7 @@ import com.telemetry.baseline.auth.AgentStore;
 import com.telemetry.baseline.detection.DetectionClient;
 import com.telemetry.baseline.store.EventStore;
 import com.telemetry.validation.BatchValidator;
+import java.net.http.HttpClient;
 import java.time.Clock;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
@@ -44,7 +45,10 @@ public class BaselineConfig {
                 .withConnectTimeout(props.detectionTimeout())
                 .withReadTimeout(props.detectionTimeout());
         RestClient http = builder.baseUrl(props.detectionUrl())
-                .requestFactory(ClientHttpRequestFactoryBuilder.jdk().build(settings))
+                .requestFactory(ClientHttpRequestFactoryBuilder.jdk()
+                        // plain HTTP/1.1 with keep-alive; the JDK client would otherwise try an h2c upgrade
+                        .withHttpClientCustomizer(client -> client.version(HttpClient.Version.HTTP_1_1))
+                        .build(settings))
                 .build();
         return new DetectionClient(http, mapper);
     }
