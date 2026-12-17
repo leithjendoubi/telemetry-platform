@@ -27,6 +27,8 @@ dist/
 simulator/data/
 *.parquet
 *.csv.gz
+# Model binaries (registry manifests are committed; artefacts are rebuilt by `telemetry_ml train`)
+*.joblib
 bench/results/*/raw/
 
 # Editors / OS
