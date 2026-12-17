@@ -1,12 +1,15 @@
 openapi: 3.1.0
 info:
   title: Detection service, synchronous scoring API
-  version: 1.0.0
+  version: 1.1.0
   description: >
     Spec 8.2 and FR-DET-05: POST /v1/predict scores up to 100 events with the same code path as the Kafka
     consumer (internal; used by baseline B0 of spec 13.3 and by the LAT-INF benchmark BM-08). The events have the
-    shape of the ingest contract (telemetry-batch.1.0.json, $defs/event). GET /v1/model and model activation follow
-    with the real model (week 11).
+    shape of the ingest contract (telemetry-batch.1.0.json, $defs/event). Events are appended to per-instance
+    windows of the API (separate from the consumer's), so a sequence of requests for one instance builds the same
+    context the consumer would. GET /v1/model describes the loaded, verified model (FR-DET-06). Model activation
+    (POST /v1/model/{version}/activate, FR-DET-07) follows with hot swap in week 17. 1.1.0 adds GET /v1/model
+    (backward compatible).
 servers:
   - url: http://localhost:8084
 paths:
@@ -39,8 +42,54 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /v1/model:
+    get:
+      operationId: getModel
+      summary: The active model and the result of its verification
+      responses:
+        "200":
+          description: The model the service scores with
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelInfo"
 components:
   schemas:
+    ModelInfo:
+      type: object
+      additionalProperties: false
+      required: [name, version, status, featureSetVersion, threshold, libraries, files, loadedAt]
+      properties:
+        name:
+          type: string
+          examples: [telemetry-anomaly]
+        version:
+          type: string
+          description: Semantic version of the registry folder
+          examples: [1.0.0-rc.1]
+        status:
+          description: Registry status in the manifest (spec 9.9). STAGED models load only where explicitly allowed (dev, CI).
+          enum: [STAGED, VERIFIED, ACTIVE]
+        featureSetVersion:
+          type: string
+        threshold:
+          type: number
+          minimum: 0
+          maximum: 1
+        libraries:
+          type: object
+          description: Library versions of the manifest; the service checked that the installed versions are equal
+          additionalProperties:
+            type: string
+        files:
+          type: object
+          description: SHA-256 (hex) of every artefact file, checked before loading
+          additionalProperties:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
+        loadedAt:
+          type: string
+          format: date-time
     PredictRequest:
       type: object
       additionalProperties: false

@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.telemetry.local/schemas/anomaly-episode/1.0.json",
+  "title": "AnomalyEpisodeEvent",
+  "description": "Value of one Kafka record on topic anomaly.episode.v1 (key = subject.instanceId). Published by the detection service when an anomaly episode of one instance opens, reaches a new peak probability, or closes (spec 7.3, 8.3, FR-DET-04). Consumers (alerting) must be idempotent on (episodeId, type, triggerEventId): delivery is at-least-once and a replay after a crash repeats records with the same episodeId.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "episodeId",
+    "type",
+    "subject",
+    "openedAt",
+    "closedAt",
+    "peakProbability",
+    "explanation",
+    "model",
+    "triggerEventId",
+    "eventTime",
+    "samples",
+    "detectedAt"
+  ],
+  "properties": {
+    "episodeId": {
+      "description": "UUID version 5 of (instanceId, eventId of the opening sample): the same episode keeps the same id when the input is processed again.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "description": "OPENED: at least 3 of the last 5 predictions positive. UPDATED: a new peak probability while open. CLOSED: none of the last 8 predictions positive (spec 7.3; parameters configurable).",
+      "enum": [
+        "OPENED",
+        "UPDATED",
+        "CLOSED"
+      ]
+    },
+    "subject": {
+      "description": "The instance the episode is about, copied from the event's resource.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "serviceName",
+        "instanceId",
+        "environment",
+        "region"
+      ],
+      "properties": {
+        "serviceName": {
+          "$ref": "#/$defs/identifier"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/identifier"
+        },
+        "environment": {
+          "enum": [
+            "dev",
+            "staging",
+            "prod"
+          ]
+        },
+        "region": {
+          "$ref": "#/$defs/identifier"
+        }
+      }
+    },
+    "openedAt": {
+      "description": "Event time (sample timestamp) of the sample that opened the episode.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "closedAt": {
+      "description": "Event time of the sample that closed the episode; null unless type is CLOSED.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "peakProbability": {
+      "description": "Highest calibrated probability seen in the episode so far.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "explanation": {
+      "description": "The three key metrics whose current value deviates most from the instance's own recent window, in standard deviations (spec 8.3: model-agnostic and cheap). On CLOSED: the explanation of the last update.",
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "value",
+          "baseline",
+          "zScore"
+        ],
+        "properties": {
+          "feature": {
+            "description": "Name of the transformed metric in feature set v1 (e.g. p95_ms, error_pct, mem_ratio).",
+            "$ref": "#/$defs/identifier"
+          },
+          "value": {
+            "description": "Current value of the transformed metric.",
+            "type": "number"
+          },
+          "baseline": {
+            "description": "Mean of the same metric over the instance's previous samples in the window.",
+            "type": "number"
+          },
+          "zScore": {
+            "description": "(value - baseline) / standard deviation of the window (floored); signed.",
+            "type": "number"
+          }
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modelVersion",
+        "featureSetVersion",
+        "threshold"
+      ],
+      "properties": {
+        "modelVersion": {
+          "$ref": "#/$defs/identifier"
+        },
+        "featureSetVersion": {
+          "$ref": "#/$defs/identifier"
+        },
+        "threshold": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "triggerEventId": {
+      "description": "eventId of the telemetry event whose prediction caused this record.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "eventTime": {
+      "description": "Timestamp of the triggering event.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "samples": {
+      "description": "Number of samples in the episode up to and including the triggering one.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "detectedAt": {
+      "description": "Detection service clock (UTC) when this record was produced; the start of the alert-freshness measurement (SLO-4, AT-05).",
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    }
+  }
+}

@@ -7,8 +7,9 @@ accounting.
 Steps: build a fresh corpus (make_corpus.py), note the stored counts, run the JMeter plan in a container on
 the compose network (alpine/jmeter, open model), compute LAT-ING percentiles from the raw samples
 (latency_report.py), then reconcile every event (BM-06): requests sent = samples written, accepted events =
-records on telemetry.raw.v1 = new rows in telemetry_event within 60 s of the run end, no duplicate rows (B0:
-answered 200 = new rows in baseline_db). Raw files go to bench/results/<run id>/raw/ (not in Git);
+records on telemetry.raw.v1 = accepted eventIds with a row in telemetry_event within 60 s of the run end, no
+duplicate rows (B0: answered 200 = rows in baseline_db). Raw files go to bench/results/<run id>/raw/ (not in
+Git);
 summary.json next to it holds the numbers and the environment disclosure of spec 13.1. The stack must be
 running (profile core, plus bench for B0).
 """
@@ -16,12 +17,14 @@ running (profile core, plus bench for B0).
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import platform
 import subprocess
 import sys
 import time
+from collections.abc import Collection
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from latency_report import report  # noqa: E402
-from smoke_test import sql_in, topic_records  # noqa: E402
+from smoke_test import DB, sql_in, topic_records  # noqa: E402
 
 JMETER_IMAGE = "alpine/jmeter:5.6.3"
 NETWORK = "telemetry_default"
@@ -49,17 +52,28 @@ def stored_rows(database: str) -> tuple[int, int]:
     return int(rows), int(distinct)
 
 
-def sent_window(corpus: Path, requests: int) -> tuple[str, str, int]:
-    """(earliest, latest event timestamp, events) of the first `requests` corpus lines: what JMeter sent.
-    Min and max, not first and last: the simulator's sensor jitter (B5) moves timestamps a little around the
-    interval, so the first line is not always the earliest event (week 7: 157 events were missed that way)."""
+def sent_lines(results: Path) -> dict[int, str]:
+    """Corpus line -> response code of every request JMeter sent (the `line` column, sample_variables)."""
+    with open(results, newline="", encoding="utf-8") as fh:
+        return {int(row["line"]): row["responseCode"] for row in csv.DictReader(fh)}
+
+
+def events_of(corpus: Path, lines: Collection[int]) -> tuple[str, str, list[str]]:
+    """(earliest, latest event timestamp, distinct eventIds) of the given corpus lines. Min and max, not first
+    and last: the simulator's sensor jitter (B5) moves timestamps a little around the interval, so the first
+    line is not always the earliest event (week 7: 157 events were missed that way)."""
+    wanted = set(lines)
     stamps: list[datetime] = []
+    ids: dict[str, None] = {}
     with open(corpus, encoding="utf-8") as fh:
-        for _, line in zip(range(requests), fh, strict=False):
-            stamps += [parse_ts(e["timestamp"]) for e in json.loads(line.split("\t", 1)[1])["events"]]
+        for n, line in enumerate(fh):
+            if n in wanted:
+                for e in json.loads(line.split("\t")[1])["events"]:
+                    stamps.append(parse_ts(e["timestamp"]))
+                    ids[e["eventId"]] = None
     if not stamps:
-        return "", "", 0
-    return iso(min(stamps)), iso(max(stamps)), len(stamps)
+        return "", "", []
+    return iso(min(stamps)), iso(max(stamps)), list(ids)
 
 
 def parse_ts(value: str) -> datetime:
@@ -70,10 +84,19 @@ def iso(value: datetime) -> str:
     return value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def stored_in_window(database: str, first: str, last: str) -> int:
-    # timestamps come from our own corpus file (ISO strings), checked by the gateway contract pattern
-    query = f"SELECT count(*) FROM telemetry_event WHERE event_time BETWEEN '{first}' AND '{last}'"  # noqa: S608
-    return int(sql_in(database, query))
+def stored_of(database: str, ids: list[str]) -> int:
+    """How many of these eventIds have a row. By id, not by time window: the deterministic simulator re-sends
+    eventIds of earlier runs (de-duplicated by the primary key), and earlier runs may have rows in the same
+    time window (week 11: the smoke test's 41,188 rows made a window count 6 too high)."""
+    script = "CREATE TEMP TABLE sent (id uuid PRIMARY KEY);\nCOPY sent FROM STDIN;\n"
+    script += "\n".join(ids) + "\n\\.\n"
+    script += "SELECT count(*) FROM telemetry_event t JOIN sent s ON s.id = t.event_id;\n"
+    cmd = ["docker", "exec", "-i", DB, "psql", "-U", "postgres", "-d", database]
+    cmd += ["-qtA", "-v", "ON_ERROR_STOP=1"]
+    out = subprocess.run(  # noqa: S603 - fixed command list, ids from our own corpus
+        cmd, input=script, capture_output=True, text=True, check=True, timeout=120
+    )
+    return int(out.stdout.split()[-1])
 
 
 def run_jmeter(workdir: Path, host: str, port: int, rate: float, duration: int, threads: int) -> None:
@@ -82,7 +105,7 @@ def run_jmeter(workdir: Path, host: str, port: int, rate: float, duration: int, 
         "-n", "-t", "/work/plan.jmx", "-l", "/work/results.jtl", "-j", "/work/jmeter.log",
         f"-Jhost={host}", f"-Jport={port}", f"-Jrate={rate}", f"-Jduration={duration}",
         f"-Jthreads={threads}",
-        "-Jcorpus=/work/corpus.tsv",
+        "-Jcorpus=/work/corpus.tsv", "-Jsample_variables=line",
         "-Jjmeter.save.saveservice.output_format=csv", "-Jjmeter.save.saveservice.timestamp_format=ms",
     ]  # fmt: skip
     subprocess.run(cmd, check=True, timeout=duration + 300)  # noqa: S603 - fixed command list
@@ -148,19 +171,20 @@ def main(argv: list[str] | None = None) -> int:
     from latency_report import read_samples
 
     _, _, codes = read_samples(workdir / "results.jtl")
+    sent = sent_lines(workdir / "results.jtl")
     accepted = sum(1 for c in codes if c == ok_code)
 
-    # BM-06: every accepted event is stored within 60 s of the run end. Counted in the time window of the
-    # events
-    # JMeter sent (corpus order), so events stored by an earlier run on the same stack are not missed: they
-    # were
-    # de-duplicated by the primary key. On a fresh stack (spec 13.1 repetitions) both counts are the same.
-    first, last, events_sent = sent_window(workdir / "corpus.tsv", len(codes))
+    # BM-06: every accepted event is stored within 60 s of the run end. Counted by eventId over the corpus
+    # lines JMeter reports as sent and accepted, so rows of earlier runs (the simulator is deterministic and
+    # re-sends their eventIds, de-duplicated by the primary key) neither hide nor add a loss.
+    first, last, all_ids = events_of(workdir / "corpus.tsv", sent)
+    ids = events_of(workdir / "corpus.tsv", [n for n, c in sent.items() if c == ok_code])[2]
+    events_sent = len(all_ids)
     deadline = time.monotonic() + DRAIN_S
-    stored = stored_in_window(database, first, last)
+    stored = stored_of(database, ids)
     while time.monotonic() < deadline and stored < accepted:
         time.sleep(2)
-        stored = stored_in_window(database, first, last)
+        stored = stored_of(database, ids)
     rows, distinct = stored_rows(database)
     accounting = {
         "requests_sent": len(codes),
@@ -171,13 +195,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.target == "platform"
         else None,
         "rows_added": rows - rows_before,
-        "stored_in_sent_window_within_60s": stored,
+        "sent_window": [first, last],
+        "distinct_event_ids_accepted": len(ids),
+        "stored_of_accepted_within_60s": stored,
         "duplicate_rows": rows - distinct,
     }
-    # with errors, an event refused now may still be stored from an earlier run: stored >= accepted then
-    ok = stored >= accepted and accounting["duplicate_rows"] == 0
-    if len(codes) == accepted:
-        ok = ok and stored == accepted
+    # every request JMeter wrote is a corpus line it sent; every accepted event of them has a row
+    ok = len(sent) == len(codes) and stored == len(ids) == accepted and accounting["duplicate_rows"] == 0
     if args.target == "platform":
         ok = ok and accounting["raw_records_added"] == accepted
     summary = {

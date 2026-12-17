@@ -20,7 +20,7 @@ Groups (count):
 from __future__ import annotations
 
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -44,6 +44,22 @@ RAW_METRICS = (
     "http_error_pct",
     "http_p95_ms",
     "gc_pause_ms_min",
+)
+# (name in the ingest contract's metrics object, name in RAW_METRICS); the simulator writes the same values
+# under both names (fleet_sim.model.METRICS), so a live event and a dataset row give the same features.
+CONTRACT_METRICS: tuple[tuple[str, str], ...] = (
+    ("cpuUsagePercent", "cpu_usage_pct"),
+    ("memoryUsedBytes", "mem_used_bytes"),
+    ("memoryLimitBytes", "mem_limit_bytes"),
+    ("networkRxBytesPerSec", "net_rx_bps"),
+    ("networkTxBytesPerSec", "net_tx_bps"),
+    ("diskReadBytesPerSec", "disk_read_bps"),
+    ("diskWriteBytesPerSec", "disk_write_bps"),
+    ("activeThreadCount", "active_threads"),
+    ("httpRequestsPerSec", "http_rps"),
+    ("httpErrorRatePercent", "http_error_pct"),
+    ("httpLatencyP95Ms", "http_p95_ms"),
+    ("gcPauseMsPerMin", "gc_pause_ms_min"),
 )
 INSTANT = (
     "cpu",
@@ -76,6 +92,7 @@ FEATURE_NAMES: tuple[str, ...] = (
     *(f"{m}_diff" for m in DIFF),
 )
 assert len(FEATURE_NAMES) == 62  # noqa: S101 - spec 9.4 fixes the count
+assert tuple(r for _, r in CONTRACT_METRICS) == RAW_METRICS  # noqa: S101
 
 
 def transform(raw: dict[str, F64]) -> dict[str, F64]:
@@ -253,6 +270,11 @@ def featurise_series(
     }
     t = np.lib.stride_tricks.sliding_window_view(padded(times_ms, hist_t), WINDOW)
     return compute(windows, t, [service] * len(times_ms), baseline)
+
+
+def sample_from_contract(metrics: Mapping[str, float]) -> dict[str, float]:
+    """The RAW_METRICS of one event's `metrics` object (ingest contract names) as floats."""
+    return {raw: float(metrics[contract]) for contract, raw in CONTRACT_METRICS}
 
 
 def window_from_samples(

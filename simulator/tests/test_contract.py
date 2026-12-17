@@ -392,6 +392,98 @@ class DetectionOpenApiContractTests(unittest.TestCase):
         good["predictions"][0]["prediction"] = dict(prediction, probability=2.0)
         self.assertTrue(list(validator.iter_errors(good)))
 
+    def test_model_info_describes_a_verified_artefact(self):
+        from jsonschema import Draft202012Validator, FormatChecker
+
+        validator = Draft202012Validator(self.resolved("ModelInfo"), format_checker=FormatChecker())
+        info = {
+            "name": "telemetry-anomaly",
+            "version": "1.0.0-rc.1",
+            "status": "STAGED",
+            "featureSetVersion": "v1",
+            "threshold": 0.054,
+            "libraries": {"scikit-learn": "1.10.0"},
+            "files": {"pipeline.joblib": "0" * 64},
+            "loadedAt": "2026-12-17T12:00:00.000Z",
+        }
+        self.assertEqual(list(validator.iter_errors(info)), [])
+        self.assertTrue(list(validator.iter_errors(dict(info, status="RETIRED"))))
+        self.assertTrue(list(validator.iter_errors(dict(info, files={"pipeline.joblib": "abc"}))))
+
+
+class AnomalyEpisodeContractTests(unittest.TestCase):
+    """Record of anomaly.episode.v1 (spec 8.3, FR-DET-04): ids, type, subject, times, peak, explanation[3]."""
+
+    @classmethod
+    def setUpClass(cls):
+        from jsonschema import Draft202012Validator, FormatChecker
+
+        cls.schema = helpers.load_json(helpers.EPISODE_SCHEMA_PATH)
+        Draft202012Validator.check_schema(cls.schema)
+        cls.validator = Draft202012Validator(cls.schema, format_checker=FormatChecker())
+        cls.example = helpers.load_json(helpers.EPISODE_EXAMPLE)
+
+    def errors(self, doc):
+        return [e.message for e in self.validator.iter_errors(doc)]
+
+    def changed(self, **fields):
+        doc = json.loads(json.dumps(self.example))
+        doc.update(fields)
+        return doc
+
+    def test_example_passes_and_spec_fields_are_required(self):
+        self.assertEqual(self.errors(self.example), [])
+        # spec 8.3: episodeId, type, subject, openedAt, closedAt, peakProbability, explanation[3]
+        for field in (
+            "episodeId",
+            "type",
+            "subject",
+            "openedAt",
+            "closedAt",
+            "peakProbability",
+            "explanation",
+        ):
+            self.assertIn(field, self.schema["required"], field)
+            broken = dict(self.example)
+            del broken[field]
+            self.assertTrue(self.errors(broken), f"{field} must be required")
+
+    def test_types_and_closed_at(self):
+        for kind in ("OPENED", "UPDATED", "CLOSED"):
+            self.assertEqual(self.errors(self.changed(type=kind)), [], kind)
+        self.assertTrue(self.errors(self.changed(type="REOPENED")))
+        self.assertEqual(self.errors(self.changed(type="CLOSED", closedAt="2026-10-12T09:30:00.000Z")), [])
+        self.assertTrue(self.errors(self.changed(closedAt="yesterday")))
+
+    def test_explanation_has_exactly_three_entries(self):
+        three = self.example["explanation"]
+        self.assertTrue(self.errors(self.changed(explanation=three[:2])))
+        self.assertTrue(self.errors(self.changed(explanation=[*three, three[0]])))
+        self.assertTrue(self.errors(self.changed(explanation=[dict(three[0], extra=1), *three[1:]])))
+
+    def test_probability_and_ids_are_checked(self):
+        self.assertTrue(self.errors(self.changed(peakProbability=1.5)))
+        self.assertTrue(self.errors(self.changed(episodeId="episode-1")))
+        self.assertTrue(self.errors(self.changed(samples=0)))
+
+    def test_subject_is_the_resource_of_the_raw_event(self):
+        raw = helpers.load_json(helpers.RAW_EVENT_SCHEMA_PATH)
+        subject = dict(self.schema["properties"]["subject"])
+        del subject["description"]
+        self.assertEqual(subject, raw["properties"]["resource"])
+        self.assertEqual(self.schema["$defs"]["identifier"], raw["$defs"]["identifier"])
+
+    def test_model_fields_match_the_scored_prediction(self):
+        scored = helpers.load_json(helpers.SCORED_EVENT_SCHEMA_PATH)["properties"]["prediction"]["properties"]
+
+        def without_description(d):
+            return {k: v for k, v in d.items() if k != "description"}
+
+        model = self.schema["properties"]["model"]["properties"]
+        for name in ("featureSetVersion", "threshold"):
+            self.assertEqual(without_description(model[name]), without_description(scored[name]), name)
+        self.assertEqual(model["modelVersion"], {"$ref": "#/$defs/identifier"})
+
 
 class AnalyticsOpenApiContractTests(unittest.TestCase):
     """The query API contract (spec 8.2) must be valid OpenAPI 3.1 (spec 14.4 stage 1)."""

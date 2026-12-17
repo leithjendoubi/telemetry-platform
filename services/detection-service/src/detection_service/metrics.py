@@ -6,8 +6,9 @@ service="detection-service" (Micrometer's common tag on the Java side).
 
 Spec 12.2 lists for detection: events consumed and scored, inference latency by stage, micro-batch size,
 consumer lag, warm-up events, positive-prediction ratio, PSI per feature, active model version, open
-episodes. The stub has no features and no episodes yet; PSI and open episodes arrive with the real model
-(weeks 9-13). Everything the stub can measure truthfully is here.
+episodes. PSI (drift, FR-DET-08, S) arrives in week 17. Latency segments of spec 4.3: LAT-MODEL is the
+"model" stage (one predict_proba per micro-batch, BM-07); LAT-INF is detection_inference_latency_seconds
+(per event, consumption to scored record, BM-08) and detection_predict_duration_seconds (POST /v1/predict).
 """
 
 from __future__ import annotations
@@ -16,8 +17,10 @@ from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, Proc
 
 SERVICE = "detection-service"
 
-# inference stages, measured per micro-batch: decode+validate, score, produce+flush+commit
-STAGES = ("parse", "score", "publish")
+# inference stages, measured per micro-batch: decode+validate, window store, feature set v1, predict_proba,
+# produce+flush+commit
+STAGES = ("parse", "window", "features", "model", "publish")
+EPISODE_TYPES = ("OPENED", "UPDATED", "CLOSED")
 
 
 class DetectionMetrics:
@@ -44,17 +47,65 @@ class DetectionMetrics:
             "detection_batch_size",
             "Records per micro-batch",
             label,
-            buckets=(1, 5, 10, 25, 50, 100, 250, 500, 1000),
+            buckets=(1, 2, 4, 8, 16, 32, 48, 64, 100),
             registry=r,
         ).labels(SERVICE)
         self._stage = Histogram(
             "detection_inference_duration_seconds",
             "Time per micro-batch and stage",
             ["service", "stage"],
-            buckets=(0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5),
+            buckets=(
+                0.0005,
+                0.001,
+                0.0025,
+                0.005,
+                0.0075,
+                0.01,
+                0.015,
+                0.02,
+                0.03,
+                0.05,
+                0.1,
+                0.25,
+                0.5,
+                1,
+                5,
+            ),
             registry=r,
         )
         self.stage = {s: self._stage.labels(SERVICE, s) for s in STAGES}
+        self.inference_latency = Histogram(
+            "detection_inference_latency_seconds",
+            "LAT-INF of spec 4.3: per event, from consumption to its scored record being produced (BM-08)",
+            label,
+            buckets=(0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.5, 1, 2),
+            registry=r,
+        ).labels(SERVICE)
+        self.out_of_order = Counter(
+            "detection_samples_out_of_order",
+            "Late or duplicate samples: scored, not stored in the window, kept out of the episode policy",
+            label,
+            registry=r,
+        ).labels(SERVICE)
+        self.cold_starts = Counter(
+            "detection_window_cold_starts",
+            "Windows (re)started: first sample of an instance, or after a gap of more than 5 min",
+            label,
+            registry=r,
+        ).labels(SERVICE)
+        self.instances = Gauge(
+            "detection_window_instances", "Instances with a window in memory", label, registry=r
+        ).labels(SERVICE)
+        self.open_episodes = Gauge(
+            "detection_episodes_open", "Anomaly episodes currently open", label, registry=r
+        ).labels(SERVICE)
+        self._episodes = Counter(
+            "detection_episode_events",
+            "anomaly.episode.v1 records published, by type",
+            ["service", "type"],
+            registry=r,
+        )
+        self.episodes = {t: self._episodes.labels(SERVICE, t) for t in EPISODE_TYPES}
         self.scoring_delay = Histogram(
             "detection_scoring_delay_seconds",
             "Time from the gateway's receivedAt to scoring (SLO-2: 95 % within 3 s, spec 12.4)",
@@ -66,7 +117,7 @@ class DetectionMetrics:
             "detection_predict_duration_seconds",
             "POST /v1/predict, request to response inside the service (LAT-INF of spec 4.3)",
             ["service", "status"],
-            buckets=(0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.5, 1),
+            buckets=(0.0005, 0.001, 0.0025, 0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.5, 1),
             registry=r,
         )
         self.lag = Gauge(

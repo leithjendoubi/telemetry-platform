@@ -1,6 +1,6 @@
 """End-to-end smoke test of the walking skeleton (spec 16.2 week 4, gate G1).
 
-    simulator -> gateway -> telemetry.raw.v1 -> detection stub -> telemetry.scored.v1
+    simulator -> gateway -> telemetry.raw.v1 -> detection (model) -> telemetry.scored.v1 + anomaly.episode.v1
               -> analytics -> TimescaleDB -> query API
 
 It starts the compose stack, sends traffic with the simulator, then reconciles every hop:
@@ -51,6 +51,7 @@ KAFKA_BIN = "/opt/kafka/bin"
 GATEWAY = "http://localhost:8081"
 ANALYTICS = "http://localhost:8082"
 DETECTION = "http://localhost:8084"
+MODEL_VERSION = "1.0.0-rc.1"  # the registered model compose serves (DETECTION_MODEL_VERSION)
 
 
 # ---------------------------------------------------------------- small helpers
@@ -269,9 +270,10 @@ def main() -> int:
         "db services", args.services, int(sql("SELECT count(DISTINCT service_name) FROM telemetry_event"))
     )
     c.equal(
-        "db rows with model stub-0",
+        f"db rows scored by model {MODEL_VERSION}",
         rows,
-        int(sql("SELECT count(*) FROM telemetry_event WHERE model_version = 'stub-0' AND NOT is_anomaly")),
+        # constant of this script, not input
+        int(sql(f"SELECT count(*) FROM telemetry_event WHERE model_version = '{MODEL_VERSION}'")),  # noqa: S608
     )
     c.equal(
         "db rows with received_at <= scored_at",
@@ -302,6 +304,9 @@ def main() -> int:
     c.equal("analytics /health/ready", "UP", http_json(f"{ANALYTICS}/health/ready")["status"])
     c.equal("detection /health/ready", "UP", http_json(f"{DETECTION}/health/ready")["status"])
     c.equal("detection container health", "healthy", container_health("telemetry-detection-service"))
+    model = http_json(f"{DETECTION}/v1/model")
+    c.equal("detection /v1/model version (FR-DET-06)", MODEL_VERSION, model["version"])
+    c.equal("detection /v1/model files verified", 2, len(model["files"]))
 
     # 7. metrics (FR-ING-09): the gateway counted exactly what it accepted, in the real container
     c.equal(
@@ -315,6 +320,19 @@ def main() -> int:
         prometheus_value(
             f"{DETECTION}/metrics", 'detection_events_scored_total{service="detection-service"}'
         ),
+    )
+    episodes = sum(
+        prometheus_value(
+            f"{DETECTION}/metrics",
+            f'detection_episode_events_total{{service="detection-service",type="{kind}"}}',
+        )
+        or 0.0
+        for kind in ("OPENED", "UPDATED", "CLOSED")
+    )
+    c.equal(
+        "kafka anomaly.episode.v1 records = detection /metrics",
+        int(episodes),
+        topic_records("anomaly.episode.v1"),
     )
     c.equal(
         "analytics /metrics rows inserted",

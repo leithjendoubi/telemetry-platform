@@ -2,11 +2,14 @@
 
     simulator\\.venv\\Scripts\\python bench\\scripts\\make_corpus.py --requests 60000 --out corpus.tsv
 
-One line per HTTP request: `<API key>\\t<JSON body>`, a batch with ONE event (spec 4.2: L1 and L2 send one
-event per request; --events-per-request 50 gives the L2b variant). The events are the simulator's fleet (seed
-42 by default, faults and confounders included) in time order, ending one minute before now, so every
-timestamp is inside the gateway's 24-hour window when the run starts soon after. The same seed and end minute
-give the same corpus; eventIds are unique, so a run's accounting (BM-06) can count every event.
+One line per HTTP request: `<API key>\\t<JSON body>\\t<line number>`, a batch with ONE event (spec 4.2: L1
+and L2 send one event per request; --events-per-request 50 gives the L2b variant). The events are the
+simulator's fleet (seed 42 by default, faults and confounders included) in time order, ending one minute
+before now, so every timestamp is inside the gateway's 24-hour window when the run starts soon after. The
+same seed and end minute give the same corpus; eventIds are unique, so a run's accounting (BM-06) can count
+every event. JMeter writes the line number of every request it sent into its results
+(`sample_variables=line`): when a run ends, some threads have read a line they never send while others
+already sent later lines, so "the first N lines" is not what was sent (week 11: 3 of 90,129).
 """
 
 from __future__ import annotations
@@ -77,7 +80,7 @@ def render(model: FleetModel, events: list[tuple[int, dict]], per_request: int, 
             "agent": {"agentId": cfg.agent_id(service), "agentVersion": cfg.agent_version, "sentAt": sent_at},
             "events": [e for _, e in group],
         }
-        lines.append(cfg.api_key(service) + "\t" + json.dumps(batch, separators=(",", ":")))
+        lines.append(f"{cfg.api_key(service)}\t{json.dumps(batch, separators=(',', ':'))}\t{n}")
     return lines
 
 

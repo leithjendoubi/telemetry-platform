@@ -159,3 +159,15 @@ def test_golden_file() -> None:
     golden = json.loads(GOLDEN.read_text("utf-8"))
     assert golden["version"] == F.FEATURE_SET_VERSION
     np.testing.assert_allclose(np.array(golden_values()), np.array(golden["rows"]), rtol=1e-9, atol=1e-9)
+
+
+def test_sample_from_contract_maps_every_metric_of_the_ingest_contract():
+    contracts = Path(__file__).resolve().parents[2] / "telemetry-contracts"
+    event = json.loads((contracts / "examples" / "raw-event.json").read_text(encoding="utf-8"))
+    batch = json.loads((contracts / "schemas" / "telemetry-batch.1.0.json").read_text(encoding="utf-8"))
+    contract_names = set(batch["$defs"]["event"]["properties"]["metrics"]["properties"])
+    assert {c for c, _ in F.CONTRACT_METRICS} == contract_names
+    sample = F.sample_from_contract(event["metrics"])
+    assert tuple(sample) == F.RAW_METRICS
+    assert sample["http_p95_ms"] == float(event["metrics"]["httpLatencyP95Ms"])
+    assert sample["mem_limit_bytes"] == float(event["metrics"]["memoryLimitBytes"])
