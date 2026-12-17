@@ -22,9 +22,12 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q -f services/baseline-sri/pom.x
          extract --layers --launcher --destination /layers
 
 FROM eclipse-temurin:21.0.12.1_1-jre
-# Same apt fix as the other Java images (CVE-2026-109518); remove once a newer eclipse-temurin tag includes it.
-RUN apt-get update && apt-get install -y --only-upgrade --no-install-recommends apt libapt-pkg7.0 \
- && rm -rf /var/lib/apt/lists/*
+# Security updates of the base image (ADR-0017): every pending Ubuntu security fix is applied at build time
+# instead of one package at a time, so a fix published after the tag (Trivy, CI stage 4) does not wait for a new
+# eclipse-temurin tag. /usr/bin/pebble (Ubuntu's service manager, a Go binary with its own CVEs) is removed:
+# these containers start the JVM directly and never run it.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 ADD --chmod=755 --checksum=sha256:da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d \
     https://repo1.maven.org/maven2/io/opentelemetry/javaagent/opentelemetry-javaagent/2.34.0/opentelemetry-javaagent-2.34.0.jar \

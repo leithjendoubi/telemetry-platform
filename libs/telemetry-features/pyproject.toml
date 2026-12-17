@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "telemetry-features"
+version = "1.0.0"
+description = "Shared feature set v1 and episode policy for training and serving (spec 9.4, 7.3, FR-MLP-02, ADR-010)"
+requires-python = ">=3.12"
+dependencies = [
+  "numpy>=2,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+  "ruff==0.16.9",
+  "mypy==2.3.1",
+  "pytest>=8",
+  "pytest-cov==7.1.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+telemetry_features = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# spec 13.5: Python features >= 80 % coverage
+addopts = "--cov=telemetry_features --cov-report=term-missing --cov-fail-under=90"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "RUF", "BLE", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+strict = true

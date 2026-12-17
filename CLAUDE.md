@@ -362,6 +362,18 @@ Progress:
 - Docker note 2026-12-17: Leith's `realtime-market-pipeline` compose project starts with Docker Desktop and holds
   port **9090** (and 3030, 4040, 5442, 8000, 29092). Do not stop it; with profile `obs` set `$env:PROMETHEUS_PORT="9091"`.
 
+## Week 8: EDA, label QA, B2 and the evaluation harness (done 2026-12-17, ADR-0017)
+- `libs/telemetry-features` (episode policy now; feature set v1 in week 9) and `ml/pipeline` (`telemetry_ml`: data,
+  splits, validate, baselines, evaluation, eda, tracking). Venv `ml\pipeline\.venv` (py -3.12; lock file
+  `ml/pipeline/requirements.lock`; simulator installed editable for the tests). Runs logged in `ml/tracking/runs.jsonl`;
+  test-split scorings ALSO in `ml/tracking/test-scorings.jsonl` (spec 9.3: max 3, disclosed).
+- D1 validated (0 label mismatches). Validation day: B2 recall 85.5 %, 14.0 FA/100 inst-days, lead 221 s; B2t
+  (CPU 98, mem 0.75, p95 250, err 1; in-sample) 97.8 %, 11.2, 506 s. Unseen services (seed 42): auth-api, invoice-api,
+  loyalty-api, profile-api, returns-api. S7 rare (37 incidents).
+- CI week 7 failed at stage 4 (new OS CVEs + Go stdlib in /usr/bin/pebble): images now run `apt-get upgrade` and
+  delete pebble. Public datasets SMD and NAB: MIT (docs/datasets/public-datasets.md).
+- Thesis chapters are Leith's; Claude does not write them.
+
 ## Stage 2 plan: walking skeleton (spec 16.2, week 4)
 Goal (gate G1): **simulator -> gateway -> Kafka -> pass-through stub -> analytics writer ->
 TimescaleDB -> query endpoint**, end to end, with a smoke test.

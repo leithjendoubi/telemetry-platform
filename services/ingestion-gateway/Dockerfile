@@ -22,10 +22,12 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q -f services/ingestion-gateway/
          extract --layers --launcher --destination /layers
 
 FROM eclipse-temurin:21.0.12.1_1-jre
-# Security fix the base image does not contain yet (apt CVE-2026-109518, fixed in Ubuntu 3.2.1ubuntu0.1; Trivy, CI
-# stage 4, 2026-11-05). Only these two packages. Remove this line once a newer eclipse-temurin tag includes it.
-RUN apt-get update && apt-get install -y --only-upgrade --no-install-recommends apt libapt-pkg7.0 \
- && rm -rf /var/lib/apt/lists/*
+# Security updates of the base image (ADR-0017): every pending Ubuntu security fix is applied at build time
+# instead of one package at a time, so a fix published after the tag (Trivy, CI stage 4) does not wait for a new
+# eclipse-temurin tag. /usr/bin/pebble (Ubuntu's service manager, a Go binary with its own CVEs) is removed:
+# these containers start the JVM directly and never run it.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 # OpenTelemetry Java agent (spec 6.5, 12.1; ADR-0013): traces for HTTP, Kafka and the database, W3C traceparent in
 # Kafka headers, trace_id/span_id in the log context. Pinned version, checked against Maven Central's SHA-256.
