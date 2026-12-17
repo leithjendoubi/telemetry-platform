@@ -1,12 +1,13 @@
-"""Turning one raw record into one scored record. No Kafka here, so it is easy to test.
+"""Reading and checking inputs: telemetry.raw.v1 records and POST /v1/predict bodies. No Kafka, no model.
 
-The stub gives every event the same "nothing unusual" prediction. The real model (weeks 9-13) replaces
-`stub_prediction` and keeps everything else: the record shape is fixed by libs/telemetry-contracts.
+The prediction itself comes from scorer.Scorer (the one scoring path of the consumer and the endpoint,
+FR-DET-05); `handle_predict` receives it as a function, so this module stays a pure contract check.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -15,10 +16,6 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 RAW_SCHEMA = "schemas/telemetry-raw-event.1.0.json"
 SCORED_SCHEMA = "schemas/telemetry-scored-event.1.0.json"
-
-STUB_MODEL_VERSION = "stub-0"
-STUB_FEATURE_SET_VERSION = "none"
-STUB_THRESHOLD = 0.5  # placeholder; a real threshold is chosen on the validation day (spec 9)
 
 
 class PoisonRecord(Exception):
@@ -45,31 +42,6 @@ def parse_raw(value: bytes | None, validator: Draft202012Validator) -> dict[str,
         where = "/" + "/".join(str(p) for p in first.absolute_path)
         raise PoisonRecord(f"not a telemetry-raw-event 1.0 record: {where}: {first.message}"[:500])
     return record
-
-
-def stub_prediction() -> dict[str, Any]:
-    return {
-        "probability": 0.0,
-        "isAnomaly": False,
-        "threshold": STUB_THRESHOLD,
-        "modelVersion": STUB_MODEL_VERSION,
-        "featureSetVersion": STUB_FEATURE_SET_VERSION,
-        "warmup": False,
-    }
-
-
-def predict(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Predictions for a micro-batch of events, in order. The ONE scoring path: the Kafka consumer
-    and POST /v1/predict both call it (FR-DET-05). The real model replaces the body in weeks 9-13."""
-    return [stub_prediction() for _ in events]
-
-
-def score(raw: dict[str, Any], now: datetime) -> dict[str, Any]:
-    """The raw record unchanged, plus prediction and scoredAt (telemetry-scored-event 1.0)."""
-    scored = dict(raw)
-    scored["prediction"] = predict([raw])[0]
-    scored["scoredAt"] = iso_ms(now)
-    return scored
 
 
 # ------------------------------------------------------------ POST /v1/predict (openapi/detection-api.yaml)
@@ -99,8 +71,22 @@ def load_predict_validator(contracts_dir: Path) -> Draft202012Validator:
     return Draft202012Validator(schema, format_checker=FormatChecker())
 
 
-def handle_predict(body: bytes, validator: Draft202012Validator, now: datetime) -> tuple[int, dict[str, Any]]:
+# events (each of the ingest contract's event shape) -> one `prediction` object per event, in order
+Predictor = Callable[[list[dict[str, Any]]], list[dict[str, Any]]]
+
+
+def handle_predict(
+    body: bytes, validator: Draft202012Validator, predict: Predictor, now: Callable[[], datetime]
+) -> tuple[int, dict[str, Any]]:
     """(HTTP status, JSON body) for one POST /v1/predict. Errors are RFC 9457 problem details."""
+    checked = check_predict(body, validator)
+    if isinstance(checked, tuple):
+        return checked
+    return predict_answer(checked, predict(checked), now)
+
+
+def check_predict(body: bytes, validator: Draft202012Validator) -> list[dict[str, Any]] | tuple[int, dict]:
+    """The events of a valid request, or the (status, problem details) to answer."""
     if len(body) > MAX_PREDICT_BYTES:
         return 413, _problem(413, "Payload Too Large", f"body larger than {MAX_PREDICT_BYTES} bytes")
     try:
@@ -111,10 +97,15 @@ def handle_predict(body: bytes, validator: Draft202012Validator, now: datetime) 
     if errors:
         where = "/" + "/".join(str(p) for p in errors[0].absolute_path)
         return 400, _problem(400, "Bad Request", f"{where}: {errors[0].message}"[:500])
-    events = request["events"]
-    predictions = predict(events)
+    events: list[dict[str, Any]] = request["events"]
+    return events
+
+
+def predict_answer(
+    events: list[dict[str, Any]], predictions: list[dict[str, Any]], now: Callable[[], datetime]
+) -> tuple[int, dict[str, Any]]:
     return 200, {
-        "scoredAt": iso_ms(now),
+        "scoredAt": iso_ms(now()),
         "predictions": [
             {"eventId": e["eventId"], "prediction": p} for e, p in zip(events, predictions, strict=True)
         ],

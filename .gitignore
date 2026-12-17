@@ -29,6 +29,10 @@ simulator/data/
 *.csv.gz
 # Model binaries (registry manifests are committed; artefacts are rebuilt by `telemetry_ml train`)
 *.joblib
+# ...except the artefacts of registered versions: small (< 1 MB), immutable, checked by the manifest's SHA-256, and
+# needed by the detection service in compose and CI (ADR-0019)
+!ml/registry/*/*/pipeline.joblib
+!ml/registry/*/*/baseline_table.parquet
 bench/results/*/raw/
 
 # Editors / OS

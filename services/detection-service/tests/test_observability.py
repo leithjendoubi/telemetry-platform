@@ -11,7 +11,7 @@ import pytest
 from prometheus_client import generate_latest
 
 from detection_service import logs
-from detection_service.http_api import HttpApi, LoopHealth
+from detection_service.api import HttpApi, LoopHealth, create_app
 from detection_service.metrics import DetectionMetrics
 
 
@@ -27,8 +27,8 @@ class FakeClock:
 def server():
     clock = FakeClock()
     health = LoopHealth(stale_after_s=30, clock=clock)
-    metrics = DetectionMetrics("stub-0", "none")
-    api = HttpApi("127.0.0.1", 0, health, metrics.registry).start()
+    metrics = DetectionMetrics("1.0.0-rc.1", "v1")
+    api = HttpApi("127.0.0.1", 0, create_app(health, metrics.registry)).start()
     yield api, health, metrics, clock
     api.stop()
 
@@ -46,7 +46,8 @@ def test_probes_follow_the_loop(server):
     api, health, _, clock = server
     assert get(api, "/health/live")[0] == 503, "no loop turn yet: not live"
     health.turned()
-    assert get(api, "/health/live")[::2] == (200, '{"status": "UP"}')
+    status, _, text = get(api, "/health/live")
+    assert (status, json.loads(text)) == (200, {"status": "UP"})
     assert get(api, "/health/ready")[0] == 503, "not subscribed yet: not ready"
     health.subscribed = True
     assert get(api, "/health/ready")[0] == 200
@@ -56,13 +57,17 @@ def test_probes_follow_the_loop(server):
 
 
 def test_unknown_path_is_404(server):
-    assert get(server[0], "/v1/nothing")[0] == 404
+    assert get(server[0], "/v1/nothing")[:2] == (404, "application/problem+json")
+
+
+def test_without_a_model_the_model_endpoints_are_404(server):
+    assert get(server[0], "/v1/model")[0] == 404
 
 
 def test_metrics_endpoint_serves_the_catalogue(server):
     api, _, metrics, _ = server
     metrics.consumed.inc(3)
-    metrics.stage["score"].observe(0.002)
+    metrics.stage["model"].observe(0.002)
     status, content_type, body = get(api, "/metrics")
     assert status == 200 and content_type.startswith("text/plain")
     assert 'detection_events_consumed_total{service="detection-service"} 3.0' in body
@@ -74,15 +79,25 @@ def test_metrics_endpoint_serves_the_catalogue(server):
         "detection_batch_size_count",
         "detection_consumer_lag_records",
         "detection_scoring_delay_seconds_count",
+        "detection_inference_latency_seconds_count",
+        "detection_samples_out_of_order_total",
+        "detection_window_cold_starts_total",
+        "detection_window_instances",
+        "detection_episodes_open",
     ):
         assert name + '{service="detection-service"' in body, name
-    assert 'detection_inference_duration_seconds_count{service="detection-service",stage="score"} 1.0' in body
-    model_labels = 'feature_set_version="none",model_version="stub-0",service="detection-service"'
+    assert 'detection_inference_duration_seconds_count{service="detection-service",stage="model"} 1.0' in body
+    for stage in ("parse", "window", "features", "publish"):
+        series = f'detection_inference_duration_seconds_count{{service="detection-service",stage="{stage}"}}'
+        assert series in body
+    for kind in ("OPENED", "UPDATED", "CLOSED"):
+        assert f'detection_episode_events_total{{service="detection-service",type="{kind}"}}' in body
+    model_labels = 'feature_set_version="v1",model_version="1.0.0-rc.1",service="detection-service"'
     assert "detection_model_info{" + model_labels + "} 1.0" in body
 
 
 def test_each_service_has_its_own_registry():
-    a, b = DetectionMetrics("stub-0", "none"), DetectionMetrics("stub-0", "none")
+    a, b = DetectionMetrics("m", "v1"), DetectionMetrics("m", "v1")
     a.consumed.inc()
     text = generate_latest(b.registry).decode()
     assert 'detection_events_consumed_total{service="detection-service"} 0.0' in text
@@ -97,7 +112,7 @@ def test_logs_are_one_json_object_per_line_in_ecs_shape():
     doc = json.loads(line)
     assert doc["log"] == {"level": "WARNING", "logger": "detection_service"}
     assert doc["message"] == "lag 42"
-    assert doc["service"] == {"name": "detection-service", "version": "0.1.0"}
+    assert doc["service"] == {"name": "detection-service", "version": "1.0.0"}
     assert doc["trace_id"] == "0af7651916cd43dd8448eb211c80319c"
     assert doc["@timestamp"].endswith("Z")
 

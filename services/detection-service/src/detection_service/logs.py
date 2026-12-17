@@ -2,7 +2,7 @@
 
 One line per record, for example:
 {"@timestamp":"2026-11-05T15:00:00.123Z","log":{"level":"INFO","logger":"detection_service"},
- "process":{"thread":{"name":"MainThread"}},"service":{"name":"detection-service","version":"0.1.0"},
+ "process":{"thread":{"name":"MainThread"}},"service":{"name":"detection-service","version":"1.0.0"},
  "message":"...","ecs":{"version":"8.11"}}
 Inside an OpenTelemetry span the line also carries "trace_id" and "span_id" as top-level fields: the names
 the OpenTelemetry Java agent writes into the Spring services' logs, so one search finds an event everywhere

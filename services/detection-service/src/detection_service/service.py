@@ -1,8 +1,11 @@
-"""The Kafka loop: consume telemetry.raw.v1, score, publish telemetry.scored.v1, then commit.
+"""The Kafka loop: consume telemetry.raw.v1, score, publish telemetry.scored.v1 + anomaly.episode.v1, commit.
+
+One turn = one micro-batch (FR-DET-02): at most `max_batch` (64) records, or what arrived within
+`batch_wait_s` (20 ms) of the first one. The micro-batch is scored with ONE predict_proba call (scorer.py),
+every valid record gives one scored record, and the episode policy may add anomaly.episode.v1 records.
 
 Delivery guarantee: at-least-once (spec ADR-007).
-    poll up to max_batch records -> produce one output per record -> flush (wait for broker acks)
-    -> commit the consumer offsets.
+    micro-batch -> produce the outputs -> flush (wait for broker acks) -> commit the consumer offsets.
 Offsets are committed only after every output was acknowledged. If the process dies in between, the
 records are read again after restart and scored twice; the analytics writer's ON CONFLICT DO NOTHING
 makes that harmless. If Kafka refuses an output, the loop stops WITHOUT committing (DeliveryFailed), so
@@ -28,26 +31,25 @@ from opentelemetry import trace
 from opentelemetry.trace import SpanKind, Status, StatusCode
 
 from . import __version__, tracing
+from .api import LoopHealth
 from .config import Settings
-from .http_api import LoopHealth
+from .episodes import EpisodeBook
 from .metrics import DetectionMetrics
-from .scoring import (
-    RAW_SCHEMA,
-    STUB_FEATURE_SET_VERSION,
-    STUB_MODEL_VERSION,
-    PoisonRecord,
-    handle_predict,
-    iso_ms,
-    load_predict_validator,
-    load_validator,
-    parse_raw,
-    score,
-)
+from .predict import HttpPredictor
+from .registry import LoadedModel
+from .scorer import Scorer
+from .scoring import RAW_SCHEMA, PoisonRecord, iso_ms, load_predict_validator, load_validator, parse_raw
+from .windows import WindowStore
 
 log = logging.getLogger("detection_service")
 
 PRODUCER_NAME = f"detection-service/{__version__}"
 EVENT_TYPE = "TelemetryScored"
+EPISODE_EVENT_TYPES = {
+    "OPENED": "AnomalyEpisodeOpened",
+    "UPDATED": "AnomalyEpisodeUpdated",
+    "CLOSED": "AnomalyEpisodeClosed",
+}
 SCHEMA_VERSION = "1.0"
 
 
@@ -79,29 +81,45 @@ class Stats:
     scored: int = 0
     dead_lettered: int = 0
     batches: int = 0
+    episodes: int = 0
 
     def line(self) -> str:
         return (
-            f"consumed={self.consumed} scored={self.scored} "
-            f"dead_lettered={self.dead_lettered} batches={self.batches}"
+            f"consumed={self.consumed} scored={self.scored} dead_lettered={self.dead_lettered} "
+            f"episodes={self.episodes} batches={self.batches}"
         )
 
 
-class DetectionStub:
+@dataclass
+class _Valid:
+    msg: Message
+    raw: dict[str, Any]
+    consumed_s: float  # perf_counter when the consume call returned it (LAT-INF start)
+    consumed_ns: int  # wall clock of the same moment (span start)
+
+
+class DetectionService:
     def __init__(
         self,
         settings: Settings,
+        model: LoadedModel,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         tracer: trace.Tracer | None = None,
     ):
         self.settings = settings
+        self.model = model
         self.clock = clock
         self.tracer = tracer or trace.get_tracer("detection_service", __version__)
         self.stats = Stats()
-        self.metrics = DetectionMetrics(STUB_MODEL_VERSION, STUB_FEATURE_SET_VERSION)
+        self.metrics = DetectionMetrics(model.version, model.feature_set_version)
         self.health = LoopHealth()
         self.validator = load_validator(settings.contracts_dir, RAW_SCHEMA)
-        self.predict_validator = load_predict_validator(settings.contracts_dir)
+        self.store = WindowStore(settings.max_instances)
+        self.scorer = Scorer(model, self.store)
+        self.episodes = EpisodeBook(min_history=settings.episode_min_history)
+        self.predict_http = HttpPredictor(
+            model, load_predict_validator(settings.contracts_dir), self.metrics, clock, settings.max_instances
+        )
         self.consumer = Consumer(
             {
                 "bootstrap.servers": settings.bootstrap_servers,
@@ -125,36 +143,32 @@ class DetectionStub:
             logger=logging.getLogger("librdkafka"),
         )
         self._delivery_errors: list[str] = []
-        self._stage_s: dict[str, float] = {}
         self._reset_batch_counts()
 
     # ------------------------------------------------------------------ main loop
-    def predict_http(self, body: bytes) -> tuple[int, dict[str, Any]]:
-        """POST /v1/predict (FR-DET-05): the consumer's scoring function, timed as LAT-INF (BM-08)."""
-        started = time.perf_counter()
-        status, answer = handle_predict(body, self.predict_validator, self.clock())
-        self.metrics.predict_timer(status).observe(time.perf_counter() - started)
-        return status, answer
-
     def run(self, stop: threading.Event) -> Stats:
         s = self.settings
         self.consumer.subscribe([s.input_topic])
         self.health.subscribed = True
         log.info(
-            "consuming %s (group %s) -> %s, dlq %s, kafka %s",
+            "consuming %s (group %s) -> %s + %s, dlq %s, kafka %s, model %s/%s (%s)",
             s.input_topic,
             s.group_id,
             s.output_topic,
+            s.episode_topic,
             s.dlq_topic,
             s.bootstrap_servers,
+            self.model.name,
+            self.model.version,
+            self.model.status,
         )
         next_stats = time.monotonic() + s.stats_interval_s
         try:
             while not stop.is_set():
                 self._heartbeat()
-                messages = self.consumer.consume(num_messages=s.max_batch, timeout=s.poll_timeout_s)
+                messages, consumed_at = self.consume_micro_batch()
                 if messages:
-                    self.process_batch(messages)
+                    self.process_batch(messages, consumed_at)
                 if time.monotonic() >= next_stats:
                     self.update_lag()
                     log.info("stats %s", self.stats.line())
@@ -164,11 +178,45 @@ class DetectionStub:
         log.info("stopped: %s", self.stats.line())
         return self.stats
 
-    def process_batch(self, messages: list[Message]) -> None:
+    def consume_micro_batch(self) -> tuple[list[Message], list[tuple[float, int]]]:
+        """Up to max_batch records: wait up to poll_timeout_s for the first, then at most batch_wait_s for the
+        rest (FR-DET-02). Returns the records and, per record, when it was dequeued (t_cons of spec 4.3).
+
+        librdkafka's consume(n, timeout) returns only when it has n records or the timeout has passed, so
+        asking for 64 at once held every record until 64 had arrived (week-11 BM-08 rehearsal: all
+        micro-batches were full at 250 events/s, about 250 ms of waiting). Hence: wait for ONE record, take
+        what is already fetched without waiting, and wait for one more at a time until the 20-ms deadline."""
+        s = self.settings
+        messages = list(self.consumer.consume(num_messages=1, timeout=s.poll_timeout_s))
+        stamp = (time.perf_counter(), time.time_ns())
+        consumed_at = [stamp] * len(messages)
+        if not messages:
+            return messages, consumed_at
+        deadline = stamp[0] + s.batch_wait_s
+        while len(messages) < s.max_batch:
+            more = self.consumer.consume(num_messages=s.max_batch - len(messages), timeout=0)
+            if not more:
+                left = deadline - time.perf_counter()
+                if left <= 0:
+                    break
+                more = self.consumer.consume(num_messages=1, timeout=left)
+                if not more:
+                    break
+            stamp = (time.perf_counter(), time.time_ns())
+            messages += more
+            consumed_at += [stamp] * len(more)
+        return messages, consumed_at
+
+    def process_batch(
+        self, messages: list[Message], consumed_at: list[tuple[float, int]] | None = None
+    ) -> None:
+        if consumed_at is None:
+            consumed_at = [(time.perf_counter(), time.time_ns())] * len(messages)
         self._delivery_errors.clear()
-        self._stage_s = {"parse": 0.0, "score": 0.0}
         handled = 0
-        for msg in messages:
+        valid: list[_Valid] = []
+        t0 = time.perf_counter()
+        for msg, (at_s, at_ns) in zip(messages, consumed_at, strict=True):
             error = msg.error()
             if error is not None:
                 if error.code() == KafkaError._PARTITION_EOF:
@@ -177,26 +225,70 @@ class DetectionStub:
             self.stats.consumed += 1
             self.metrics.consumed.inc()
             handled += 1
-            self._handle(msg)
-            self.producer.poll(0)  # serve delivery callbacks while producing
+            try:
+                valid.append(_Valid(msg, parse_raw(msg.value(), self.validator), at_s, at_ns))
+            except PoisonRecord as err:
+                with self._span(msg, at_ns) as span:
+                    span.set_status(Status(StatusCode.ERROR, "poison record"))
+                    self._dead_letter(msg, str(err))
         if handled == 0:
             return
-        started = time.perf_counter()
+        parse_s = time.perf_counter() - t0
+        out_of_order, cold = self.store.out_of_order, self.store.cold_starts
+        scored, timings = self.scorer.score([v.raw for v in valid])
+        t_publish = time.perf_counter()
+        now = self.clock()
+        scored_at = iso_ms(now)
+        latencies: list[float] = []
+        for v, result in zip(valid, scored, strict=True):
+            with self._span(v.msg, v.consumed_ns) as span:
+                span.set_attribute("telemetry.event_id", v.raw["eventId"])
+                record = dict(v.raw)
+                record["prediction"] = result.prediction
+                record["scoredAt"] = scored_at
+                episode = self.episodes.update(v.raw, result, scored_at)
+                latencies.append(time.perf_counter() - v.consumed_s)
+                self._produce(self.settings.output_topic, v.raw, record, EVENT_TYPE)
+                if episode is not None:
+                    span.add_event(
+                        "anomaly.episode", {"type": episode["type"], "episodeId": episode["episodeId"]}
+                    )
+                    self._produce(
+                        self.settings.episode_topic, v.raw, episode, EPISODE_EVENT_TYPES[episode["type"]]
+                    )
+                    self._batch_episodes.append(episode["type"])
+            self._delays.append((now - _parse_instant(v.raw["receivedAt"])).total_seconds())
+            self._batch_positive += result.positive
+            self._batch_warmup += bool(result.prediction["warmup"])
+            self._batch_scored += 1
+            self.producer.poll(0)  # serve delivery callbacks while producing
+        self.stats.scored += len(scored)
         remaining = self.producer.flush(self.settings.flush_timeout_s)
         if remaining or self._delivery_errors:
             raise DeliveryFailed(f"{remaining} records unacknowledged, errors: {self._delivery_errors[:3]}")
         self.consumer.commit(asynchronous=False)
         self.stats.batches += 1
+        self.stats.episodes += len(self._batch_episodes)
         # counters move only after the commit, so /metrics never counts work that will be redone
         m = self.metrics
-        m.stage["parse"].observe(self._stage_s["parse"])
-        m.stage["score"].observe(self._stage_s["score"])
-        m.stage["publish"].observe(time.perf_counter() - started)
+        m.stage["parse"].observe(parse_s)
+        m.stage["window"].observe(timings.window_s)
+        m.stage["features"].observe(timings.features_s)
+        m.stage["model"].observe(timings.model_s)
+        m.stage["publish"].observe(time.perf_counter() - t_publish)
         m.batch_size.observe(handled)
         m.scored.inc(self._batch_scored)
         m.dead_lettered.inc(self._batch_dead)
         m.positive.inc(self._batch_positive)
         m.warmup.inc(self._batch_warmup)
+        m.out_of_order.inc(self.store.out_of_order - out_of_order)
+        m.cold_starts.inc(self.store.cold_starts - cold)
+        m.instances.set(len(self.store))
+        m.open_episodes.set(self.episodes.open_count)
+        for kind in self._batch_episodes:
+            m.episodes[kind].inc()
+        for latency in latencies:
+            m.inference_latency.observe(latency)
         for delay in self._delays:
             m.scoring_delay.observe(max(delay, 0.0))
         self._reset_batch_counts()
@@ -204,13 +296,16 @@ class DetectionStub:
     def _reset_batch_counts(self) -> None:
         self._batch_scored = self._batch_dead = self._batch_positive = self._batch_warmup = 0
         self._delays: list[float] = []
+        self._batch_episodes: list[str] = []
 
-    def _handle(self, msg: Message) -> None:
-        """One record, inside a CONSUMER span that continues the producer's trace (ADR-0013)."""
-        with self.tracer.start_as_current_span(
+    def _span(self, msg: Message, start_ns: int) -> Any:
+        """CONSUMER span of one record that continues the producer's trace (ADR-0013); it starts when the
+        record was consumed, so its duration is the record's LAT-INF."""
+        return self.tracer.start_as_current_span(
             f"{msg.topic()} process",
             context=tracing.extract(_headers_of(msg)),
             kind=SpanKind.CONSUMER,
+            start_time=start_ns,
             attributes={
                 "messaging.system": "kafka",
                 "messaging.operation.type": "process",
@@ -219,42 +314,23 @@ class DetectionStub:
                 "messaging.kafka.offset": msg.offset() or 0,
                 "messaging.consumer.group.name": self.settings.group_id,
             },
-        ) as span:
-            self._handle_in_span(msg, span)
+        )
 
-    def _handle_in_span(self, msg: Message, span: trace.Span) -> None:
-        t0 = time.perf_counter()
-        try:
-            raw = parse_raw(msg.value(), self.validator)
-        except PoisonRecord as err:
-            self._stage_s["parse"] += time.perf_counter() - t0
-            span.set_status(Status(StatusCode.ERROR, "poison record"))
-            self._dead_letter(msg, str(err))
-            return
-        span.set_attribute("telemetry.event_id", raw["eventId"])
-        t1 = time.perf_counter()
-        scored = score(raw, self.clock())
-        self._stage_s["parse"] += t1 - t0
-        self._stage_s["score"] += time.perf_counter() - t1
-        self._delays.append((self.clock() - _parse_instant(raw["receivedAt"])).total_seconds())
-        self._batch_positive += bool(scored["prediction"]["isAnomaly"])
-        self._batch_warmup += bool(scored["prediction"]["warmup"])
+    def _produce(self, topic: str, raw: dict[str, Any], value: dict[str, Any], event_type: str) -> None:
         headers: Headers = [
-            ("event-type", EVENT_TYPE.encode()),
+            ("event-type", event_type.encode()),
             ("schema-version", SCHEMA_VERSION.encode()),
             ("produced-at", iso_ms(self.clock()).encode()),
             ("producer", PRODUCER_NAME.encode()),
-            *tracing.inject(),  # traceparent of this span: analytics continues the same trace
+            *tracing.inject(),  # traceparent of the current span: consumers continue the same trace
         ]
         self.producer.produce(
-            self.settings.output_topic,
+            topic,
             key=raw["resource"]["instanceId"].encode("utf-8"),
-            value=json.dumps(scored, separators=(",", ":")).encode("utf-8"),
+            value=json.dumps(value, separators=(",", ":")).encode("utf-8"),
             headers=headers,
             on_delivery=self._on_delivery,
         )
-        self.stats.scored += 1
-        self._batch_scored += 1
 
     def _dead_letter(self, msg: Message, reason: str) -> None:
         log.warning(

@@ -17,13 +17,16 @@ from dataclasses import replace
 import pytest
 from confluent_kafka import Consumer, KafkaError, KafkaException, Producer, TopicPartition
 from confluent_kafka.admin import AdminClient, NewTopic
+from conftest import CONTRACTS, REGISTERED, REGISTRY, events_of, series
+from jsonschema import Draft202012Validator, FormatChecker
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import SpanKind
 
 from detection_service.config import Settings
-from detection_service.service import DeliveryFailed, DetectionStub
+from detection_service.registry import load_verified
+from detection_service.service import DeliveryFailed, DetectionService
 
 BOOTSTRAP = "localhost:9092"
 pytestmark = pytest.mark.integration
@@ -41,11 +44,23 @@ if not _kafka_reachable():
     pytest.skip(f"Kafka not reachable on {BOOTSTRAP}; start infra/compose first", allow_module_level=True)
 
 
+@pytest.fixture(scope="module")
+def model():
+    from datetime import UTC, datetime
+
+    return load_verified(REGISTRY, *REGISTERED, allow_staged=True, loaded_at=datetime.now(UTC))
+
+
 @pytest.fixture
 def topics():
     """Fresh input/output/dlq topics with a unique suffix; deleted after the test."""
     suffix = uuid.uuid4().hex[:8]
-    names = {"input": f"test.raw.{suffix}", "output": f"test.scored.{suffix}", "dlq": f"test.dlq.{suffix}"}
+    names = {
+        "input": f"test.raw.{suffix}",
+        "output": f"test.scored.{suffix}",
+        "dlq": f"test.dlq.{suffix}",
+        "episodes": f"test.episode.{suffix}",
+    }
     admin = AdminClient({"bootstrap.servers": BOOTSTRAP})
     for f in admin.create_topics(
         [NewTopic(n, num_partitions=3, replication_factor=1) for n in names.values()]
@@ -64,6 +79,7 @@ def settings_for(topics: dict, **overrides) -> Settings:
         input_topic=topics["input"],
         output_topic=topics["output"],
         dlq_topic=topics["dlq"],
+        episode_topic=topics["episodes"],
         poll_timeout_s=0.2,
         stats_interval_s=60,
     )
@@ -135,7 +151,7 @@ def committed_total(settings: Settings) -> int:
     return sum(max(tp.offset, 0) for tp in parts)
 
 
-def run_in_thread(stub: DetectionStub):
+def run_in_thread(stub: DetectionService):
     stop, box = threading.Event(), {}
 
     def target():
@@ -159,7 +175,7 @@ def wait_for(condition, timeout_s: float = 20) -> bool:
 
 
 def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
-    topics, raw_example, scored_validator, tmp_path
+    topics, raw_example, scored_validator, tmp_path, model
 ):
     n = 120
     sent_ids = produce_raw(topics["input"], raw_example, n)
@@ -168,7 +184,7 @@ def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
     spans = InMemorySpanExporter()
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(spans))
-    stub = DetectionStub(settings, tracer=provider.get_tracer("test"))
+    stub = DetectionService(settings, model, tracer=provider.get_tracer("test"))
     stop, thread, box = run_in_thread(stub)
     try:
         assert wait_for(lambda: committed_total(settings) == n + 1), (
@@ -187,9 +203,11 @@ def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
     assert m.consumed._value.get() == n + 1
     assert m.scored._value.get() == n
     assert m.dead_lettered._value.get() == 1
-    assert m.positive._value.get() == 0
-    assert m.stage["score"]._sum.get() > 0
+    assert m.stage["model"]._sum.get() > 0 and m.stage["features"]._sum.get() > 0
     assert m.batch_size._sum.get() == n + 1
+    assert m.batch_size._buckets[-1].get() == 0, "no micro-batch above 64 records"
+    latencies = sum(b.get() for b in m.inference_latency._buckets)
+    assert latencies == n, "one LAT-INF observation per scored record"
     # one delay per scored record; the example's receivedAt is in the past, so every delay is > 0
     assert sum(b.get() for b in m.scoring_delay._buckets) == n
     assert m.scoring_delay._sum.get() > 0
@@ -215,13 +233,14 @@ def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
         headers = dict(m.headers())
         assert headers["event-type"] == b"TelemetryScored"
         assert headers["schema-version"] == b"1.0"
-        assert headers["producer"] == b"detection-service/0.1.0"
+        assert headers["producer"] == b"detection-service/1.0.0"
         # same trace as the gateway's record, but the parent is now the detection span (ADR-0013)
         trace_id, span_id = headers["traceparent"].decode().split("-")[1:3]
         assert trace_id == "0af7651916cd43dd8448eb211c80319c"
         assert span_id != "b7ad6b7169203331"
         assert span_id in span_ids
-        assert v["prediction"]["modelVersion"] == "stub-0"
+        assert v["prediction"]["modelVersion"] == "1.0.0-rc.1"
+    assert stub.metrics.positive._value.get() == sum(v["prediction"]["isAnomaly"] for v in values)
 
     dlq = read_all(topics["dlq"], 1)
     assert len(dlq) == 1
@@ -232,7 +251,7 @@ def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
     assert h["dlq-source-topic"].decode() == topics["input"]
 
     # a restart of the same group finds nothing new to do: committed work is not redone
-    again = DetectionStub(settings)
+    again = DetectionService(settings, model)
     stop2, thread2, box2 = run_in_thread(again)
     time.sleep(4)
     stop2.set()
@@ -240,9 +259,9 @@ def test_raw_records_are_scored_poison_goes_to_dlq_and_offsets_are_committed(
     assert box2["stats"].consumed == 0
 
 
-def test_consumer_lag_metric_counts_the_records_not_yet_consumed(topics, raw_example):
+def test_consumer_lag_metric_counts_the_records_not_yet_consumed(topics, raw_example, model):
     produce_raw(topics["input"], raw_example, 10, poison=False)
-    stub = DetectionStub(settings_for(topics))
+    stub = DetectionService(settings_for(topics), model)
     try:
         stub.consumer.subscribe([topics["input"]])
         got: list = []
@@ -256,11 +275,11 @@ def test_consumer_lag_metric_counts_the_records_not_yet_consumed(topics, raw_exa
         stub.close()
 
 
-def test_output_refused_means_no_commit(topics, raw_example):
+def test_output_refused_means_no_commit(topics, raw_example, model):
     """If Kafka refuses the outputs, the stub stops WITHOUT committing, so the inputs are read again later."""
     produce_raw(topics["input"], raw_example, 10, poison=False)
     settings = settings_for(topics, output_topic=f"does.not.exist.{uuid.uuid4().hex[:8]}", flush_timeout_s=3)
-    stub = DetectionStub(settings)
+    stub = DetectionService(settings, model)
     stop, thread, box = run_in_thread(stub)
     thread.join(60)
     stop.set()
@@ -268,3 +287,48 @@ def test_output_refused_means_no_commit(topics, raw_example):
     assert stub.metrics.scored._value.get() == 0, "/metrics must not count work that was not committed"
     assert wait_for(lambda: committed_total(settings) >= 0), "group coordinator never became ready"
     assert committed_total(settings) == 0
+
+
+def test_an_anomalous_series_opens_and_closes_an_episode(topics, model):
+    """FR-DET-04 through Kafka: a latency/error spike in the middle of a normal series opens an episode,
+    the return to normal closes it; the records follow anomaly-episode 1.0 and arrive keyed by instance."""
+    raw, times = series(200, spike_from=70)
+    for name in raw:  # back to normal after 30 spiked samples
+        normal, _ = series(200)
+        raw[name][100:] = normal[name][100:]
+    producer = Producer({"bootstrap.servers": BOOTSTRAP, "enable.idempotence": True})
+    for event in events_of(raw, times, instance="checkout-api-03", service="checkout-api"):
+        producer.produce(topics["input"], key=b"checkout-api-03", value=json.dumps(event))
+    assert producer.flush(10) == 0
+    settings = settings_for(topics)
+    service = DetectionService(settings, model)
+    stop, thread, box = run_in_thread(service)
+    try:
+        assert wait_for(lambda: committed_total(settings) == 200), "all records committed"
+    finally:
+        stop.set()
+        thread.join(15)
+    assert "error" not in box, box.get("error")
+    records = read_all(topics["episodes"], 2)
+    kinds = [json.loads(m.value())["type"] for m in records]
+    assert kinds[0] == "OPENED" and kinds[-1] == "CLOSED", kinds
+    assert set(kinds) <= {"OPENED", "UPDATED", "CLOSED"} and kinds.count("OPENED") == 1
+    schema = json.loads((CONTRACTS / "schemas" / "anomaly-episode.1.0.json").read_text(encoding="utf-8"))
+    validator = Draft202012Validator(schema, format_checker=FormatChecker())
+    values = [json.loads(m.value()) for m in records]
+    for m, v in zip(records, values, strict=True):
+        assert list(validator.iter_errors(v)) == []
+        assert m.key() == b"checkout-api-03"
+        assert dict(m.headers())["event-type"].decode().startswith("AnomalyEpisode")
+    assert len({v["episodeId"] for v in values}) == 1
+    opened_ms = int(datetime_ms(values[0]["openedAt"]))
+    assert times[70] <= opened_ms <= times[80], "opens within a few samples of the spike"
+    assert values[0]["explanation"][0]["feature"] in ("p95_ms", "error_pct", "cpu")
+    assert service.metrics.episodes["OPENED"]._value.get() == 1
+    assert service.metrics.open_episodes._value.get() == 0
+
+
+def datetime_ms(text: str) -> float:
+    from datetime import datetime
+
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp() * 1000

@@ -173,3 +173,11 @@ def test_cli_train_logs_run(
     run = json.loads((tmp_path / "tracking" / "runs.jsonl").read_text("utf-8").splitlines()[-1])
     assert run["kind"] == "train" and run["winner"] == trained[0]["winner"]
     assert json.loads(out.read_text("utf-8"))["winner"] == trained[0]["winner"]
+
+
+def test_contract_names_map_like_the_simulator():
+    """A live event and a dataset row of the same sample must give the same features (FR-MLP-02)."""
+    from fleet_sim.model import METRICS
+    from telemetry_features.features import CONTRACT_METRICS
+
+    assert CONTRACT_METRICS == METRICS

@@ -15,17 +15,19 @@ Section numbers like "spec 8.1" below refer to it.
 | Fleet simulator v1: normal traffic + fault scenarios S1-S7, confounders B1-B5, ground-truth labels and `incidents.jsonl` (spec 9.1-9.2), offline + live mode | done, tested (week 6) | `simulator/`, ADR-0014 |
 | Ground-truth incident contract | done, tested | `libs/telemetry-contracts/schemas/ground-truth-incident.1.0.json` |
 | Ingestion gateway: validation, sanitisation, agent registry (API keys, revocation), rate limits, rejected topic, gzip, graceful shutdown, BlockHound | done, tested (week 4 + week 5 part A) | `services/ingestion-gateway/` |
-| Detection service, pass-through stub (raw -> scored, DLQ for poison records, probes, metrics, traces) | done, tested; the real model comes in weeks 9-13 | `services/detection-service/` |
+| Detection service v1: verified model loading, rolling windows, micro-batches, feature set v1 + model `1.0.0-rc.1`, anomaly episodes on `anomaly.episode.v1`, FastAPI `/v1/predict` and `/v1/model`, latency profile | done, tested (week 11); model still STAGED until the week-13 gate | `services/detection-service/`, ADR-0019 |
 | Analytics service: writer into the TimescaleDB hypertable (spec 8.4, Flyway) + one query endpoint | done, tested (Stage 2 step 3) | `services/analytics-service/` |
 | Schema v1: compression, retention, continuous aggregates 1 min / 5 min / 1 h + per instance (FR-ANA-02) | done, tested (week 6) | `services/analytics-service/src/main/resources/db/migration/`, ADR-0015 |
 | Bulk loader with COPY (FR-ANA-05) | done, tested against the stack (week 6) | `bench/scripts/bulk_load.py`, ADR-0015 |
 | CI pipeline (spec 14.4 stages 1-6, smoke test included) + parent POM with quality plugins | done, all 6 stages green on GitHub Actions | `.github/workflows/ci.yml`, `pom.xml`, `config/` |
 | Observability: `/metrics` + JSON logs with trace IDs on every service, W3C traces over HTTP and Kafka (OpenTelemetry), profile `obs` with Tempo, Prometheus, Grafana and 2 provisioned dashboards | done, checked with live data (week 5 part B) | `infra/observability/`, ADR-0013 |
 | Acceptance tests AT-02, AT-03, AT-04 | pass against the running stack, inside the smoke test | `bench/scripts/acceptance.py` |
-| Dataset D1 generated and loaded, baselines, real detection model, alerting service, operator UI | **not started** | `services/` |
+| Baseline B0 (synchronous reference), JMeter load tooling, dataset D1 with manifest | done (week 7, rehearsal numbers only) | `services/baseline-sri/`, `bench/`, ADR-0016 |
+| Data validation, baseline B2, evaluation harness, EDA | done (week 8) | `ml/pipeline/`, ADR-0017 |
+| Feature set v1 (shared by training and serving), candidate models, calibration, model registry | done (weeks 9-10); ML-09 (false alerts) far off | `libs/telemetry-features/`, `ml/`, ADR-0018 |
+| Alerting service, query API v1, operator UI, model improvement cycle | **not started** (weeks 12-17) | `services/` |
 
-Roadmap position: end of week 6 of spec 16.2. Next: week 7 (baseline B0, JMeter plans, benchmark rehearsal, generate
-D1 with its manifest).
+Roadmap position: end of week 11 of spec 16.2. Next: week 12 (alerting service, end-to-end detection demo, AT-05..07).
 
 ## Quick start (PowerShell, from the repository root)
 
@@ -33,7 +35,7 @@ You need: Docker Desktop (engine running), Python 3.12 for the simulator (`simul
 only if you build or test the Java services outside Docker.
 
 ```powershell
-# 1. Whole stack: Kafka, TimescaleDB, ingestion gateway (:8081), detection stub (:8084), analytics service (:8082),
+# 1. Whole stack: Kafka, TimescaleDB, ingestion gateway (:8081), detection service (:8084), analytics service (:8082),
 #    OTel Collector; profile obs adds Tempo (:3200), Prometheus (:9090), Grafana (:3001, admin / grafana_dev_only)
 docker compose -f infra/compose/docker-compose.yml --profile core --profile obs --env-file .env up -d --build --wait
 
@@ -81,6 +83,7 @@ On Linux/CI the `Makefile` offers the same as targets (`make up`, `make smoke`, 
 | Week 7: B0, load tooling, D1 | 2026-12-17, Windows: B0 trial at 50 requests/s first gave 1.5 % `503` (two HTTP connection bugs between B0 and detection, fixed on both sides with tests, ADR-0016); after the fix B0 and the platform both pass a 40-s trial with 0 % `5xx` and exact event accounting (2,020 and 2,017 events). These are **rehearsal** numbers on the development machine, not spec 13.1 results. `bench/tests`: 6 tests, planted bug caught. D1 generated twice with identical hashes (19,756,092 rows, 1.20 % positive); 3 of its 10 days bulk-loaded (5.93M rows, 14,200 rows/s) and compressed 5.7 : 1. Full `mvn verify` green |
 | Week 8: validation, B2, harness, EDA | 2026-12-17, Windows: `telemetry_ml validate` on all of D1: 0 schema errors, 0 duplicate IDs, **0 label mismatches** (every label recomputed from `incidents.jsonl`). Harness on the validation day: B2 incident recall 85.5 %, 14.0 false alerts / 100 instance-days; B2t (tuned in-sample) 97.8 % and 11.2. Tests: feature library 127 (100 % coverage, episode online = offline on random series), pipeline 19 (95 %); planted bug (open on > 3 of 5) caught. EDA report `ml/reports/eda/`. Images rebuilt with all OS security updates: Trivy clean locally (ADR-0017) |
 | Weeks 9-10: features, models | 2026-12-17, Windows: feature set v1 (62 features) shared by training and serving; 138 library tests (100 % coverage) incl. offline = online parity, causality and a golden file. `telemetry_ml train` on D1 (about 20 min): HistGradientBoosting selected (validation PR-AUC 0.984, F1 0.941, all 138 incidents detected, median lead time 13 min, 8 ms p99 per 64-row batch on one thread); **19.1 false alerts / 100 instance-days, far above ML-09 (1.0)**; registered as `1.0.0-rc.1`. Leakage audit passed (8 checks). Planted bugs caught (serving window, short window, threshold by precision, no purge gap, tie rule). Validation numbers only; test set untouched (ADR-0018) |
+| Week 11: detection service v1 | 2026-12-17, Windows: 83 pytest tests (94 % coverage), incl. live scores = training-path scores on the real model `1.0.0-rc.1` (atol 1e-12), golden features, model refusal (changed file never unpickled, exit code 3), episodes through Kafka; 10 planted bugs caught. Smoke test `--clean --obs` **77/77** with the real model (scored = accepted, `/v1/model` = registry, episode records = metrics). Rehearsal on the development machine, **not** spec 13.1 results: BM-07 LAT-MODEL p99 **8.2 ms** (2 CPUs; target 20); BM-08 at 250 requests/s for 6 min: consumer LAT-INF p95 70 / p99 95 ms, `/v1/predict` p95 65 / p99 112 ms (must met on both, stretch only on the consumer). The rehearsal found and fixed three bugs: records held until 64 had arrived, `/v1/predict` saturating at 108 requests/s, and event accounting that was wrong on a reused stack (ADR-0019) |
 | Makefile | Targets **not run and not updated since week 4** (no `make` on the Windows machine) |
 | Shell scripts | `bash -n` syntax check, and they ran successfully inside the containers |
 

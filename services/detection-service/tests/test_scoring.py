@@ -1,46 +1,19 @@
-"""Unit tests of the pure scoring logic: no Kafka needed."""
+"""Unit tests of the input checks and settings: no Kafka, no model."""
 
 from __future__ import annotations
 
 import json
 import re
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from detection_service.config import Settings
-from detection_service.scoring import PoisonRecord, iso_ms, parse_raw, score
-
-NOW = datetime(2026, 10, 14, 12, 0, 0, 123456, tzinfo=UTC)
+from detection_service.scoring import PoisonRecord, iso_ms, parse_raw
 
 
 def test_contracts_are_found():
     assert (Settings().contracts_dir / "schemas" / "telemetry-scored-event.1.0.json").is_file()
-
-
-def test_scored_record_matches_the_contract(raw_example, scored_validator):
-    scored = score(raw_example, NOW)
-    assert [e.message for e in scored_validator.iter_errors(scored)] == []
-
-
-def test_raw_fields_pass_through_unchanged(raw_example):
-    original = json.loads(json.dumps(raw_example))
-    scored = score(raw_example, NOW)
-    assert {k: v for k, v in scored.items() if k not in ("prediction", "scoredAt")} == original
-    assert raw_example == original, "the input dict must not be modified"
-
-
-def test_stub_prediction_values(raw_example):
-    scored = score(raw_example, NOW)
-    assert scored["prediction"] == {
-        "probability": 0.0,
-        "isAnomaly": False,
-        "threshold": 0.5,
-        "modelVersion": "stub-0",
-        "featureSetVersion": "none",
-        "warmup": False,
-    }
-    assert scored["scoredAt"] == "2026-10-14T12:00:00.123Z"
 
 
 def test_iso_ms_converts_to_utc():
@@ -99,5 +72,20 @@ def test_settings_from_environment():
         "telemetry.raw.v1.dlq",
     )
     assert s.heartbeat_file is None
+    assert (s.batch_wait_s, s.model_name, s.model_version, s.allow_staged) == (
+        0.02,
+        "telemetry-anomaly",
+        "1.0.0-rc.1",
+        False,
+    )
+    assert Settings().max_batch == 64, "FR-DET-02: micro-batches of at most 64 events"
+    model = Settings.from_env(
+        {
+            "DETECTION_MODEL_VERSION": "1.2.3",
+            "DETECTION_ALLOW_STAGED": "true",
+            "DETECTION_REGISTRY_DIR": "reg",
+        }
+    )
+    assert (model.model_version, model.allow_staged, model.registry_dir.as_posix()) == ("1.2.3", True, "reg")
     heartbeat = Settings.from_env({"DETECTION_HEARTBEAT_FILE": "run/heartbeat"}).heartbeat_file
     assert heartbeat is not None and heartbeat.as_posix() == "run/heartbeat"

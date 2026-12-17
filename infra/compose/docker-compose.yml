@@ -138,13 +138,19 @@ services:
     build:
       context: ../..
       dockerfile: services/detection-service/Dockerfile
-    image: telemetry/detection-service:0.1.0
+    image: telemetry/detection-service:1.0.0
     container_name: telemetry-detection-service
     profiles: ["core"]
     ports:
-      - "${DETECTION_PORT:-8084}:8084"  # /health/*, /metrics only (spec 8.2)
+      - "${DETECTION_PORT:-8084}:8084"  # /health/*, /metrics, /v1/predict, /v1/model (spec 8.2)
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      DETECTION_MODEL_NAME: telemetry-anomaly
+      DETECTION_MODEL_VERSION: ${DETECTION_MODEL_VERSION:-1.0.0-rc.1}
+      # rc.1 is STAGED until the week-13 gate marks a model VERIFIED (spec 9.9); dev and CI only (ADR-0019)
+      DETECTION_ALLOW_STAGED: "true"
+    volumes:
+      - ../../ml/registry:/app/registry:ro   # the model registry (spec 9.8); verified by hash before loading
     depends_on:
       kafka:
         condition: service_healthy

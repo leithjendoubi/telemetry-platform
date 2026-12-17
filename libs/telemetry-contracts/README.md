@@ -17,6 +17,9 @@ It contains data shapes only, never business logic.
 | `openapi/analytics-api.yaml` | OpenAPI 3.1 of the analytics query API (spec 8.2). Stage 2: one endpoint, the series of one instance. |
 | `schemas/ground-truth-incident.1.0.json` | One line of the simulator's `incidents.jsonl` (FR-SIM-04, spec 9.1-9.2), read by the evaluation harness. |
 | `examples/ground-truth-incident.json` | Example incident (an S7 cascade over two services). Must always validate. |
+| `schemas/anomaly-episode.1.0.json` | Value of one Kafka record on `anomaly.episode.v1` (spec 8.3, FR-DET-04): an episode OPENED, UPDATED or CLOSED. |
+| `examples/anomaly-episode.json` | Example record of `anomaly.episode.v1`. Must always validate. |
+| `openapi/detection-api.yaml` | OpenAPI 3.1 of the detection service (spec 8.2): `POST /v1/predict`, `GET /v1/model`. |
 
 ## Kafka record of `telemetry.raw.v1` (produced by the ingestion gateway)
 
@@ -101,3 +104,12 @@ columns, then the ground truth:
 
 A raw record the detection service cannot process is copied there unchanged (same key, value and headers), with extra headers
 `dlq-error` (reason), `dlq-attempts`, `dlq-source-topic`, `dlq-source-partition`, `dlq-source-offset` (spec 8.3: "original record plus error and attempt count").
+
+## Kafka record of `anomaly.episode.v1` (produced by the detection service)
+
+- **Key:** `subject.instanceId`, so the records of one instance's episodes stay in order.
+- **Value:** UTF-8 JSON matching `anomaly-episode.1.0.json`. `episodeId` is a UUIDv5 of (instanceId, eventId of the
+  opening sample): processing the same input again yields the same id. Delivery is at-least-once (records are published
+  before the consumer offsets are committed), so consumers must be idempotent on (`episodeId`, `type`, `triggerEventId`).
+- **Headers:** `event-type` = `AnomalyEpisodeOpened` / `AnomalyEpisodeUpdated` / `AnomalyEpisodeClosed`, `schema-version` =
+  `1.0`, `produced-at`, `producer` = `detection-service/<version>`, `traceparent` of the scoring span.

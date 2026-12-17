@@ -1,0 +1,42 @@
+{
+  "episodeId": "6f1c2a1e-58d4-5b6e-9a51-3c0f0b7d2e44",
+  "type": "OPENED",
+  "subject": {
+    "serviceName": "checkout-api",
+    "instanceId": "checkout-api-07",
+    "environment": "prod",
+    "region": "eu-south-1"
+  },
+  "openedAt": "2026-10-12T09:15:00.000Z",
+  "closedAt": null,
+  "peakProbability": 0.83,
+  "explanation": [
+    {
+      "feature": "p95_ms",
+      "value": 912.0,
+      "baseline": 186.4,
+      "zScore": 7.9
+    },
+    {
+      "feature": "error_pct",
+      "value": 3.2,
+      "baseline": 0.4,
+      "zScore": 5.1
+    },
+    {
+      "feature": "threads",
+      "value": 241.0,
+      "baseline": 120.3,
+      "zScore": 4.4
+    }
+  ],
+  "model": {
+    "modelVersion": "1.0.0-rc.1",
+    "featureSetVersion": "v1",
+    "threshold": 0.054
+  },
+  "triggerEventId": "0192a3b4-7c10-7d3e-8a1f-5a2b9c4d6e70",
+  "eventTime": "2026-10-12T09:15:00.000Z",
+  "samples": 1,
+  "detectedAt": "2026-10-12T09:15:02.391Z"
+}

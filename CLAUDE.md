@@ -61,14 +61,15 @@ Key spec sections: 6.5 technology stack, 8.1 ingest contract, 8.2 query API, 8.3
 ## Current status
 
 **Next session (written 2026-12-17; start here).**
-- Weeks 1-10 of spec 16.2 are built; weeks 9-10 (feature set v1, candidate models, registry `1.0.0-rc.1`) are in
-  the section "Weeks 9-10" below. Check the CI run of the weeks 9-10 commit first (`gh run list`).
-- Next: week 11 of spec 16.2 (detection service v1: consumer with micro-batching, FastAPI `/v1/predict`, model loading
-  with manifest/hash/library verification, episode logic, `anomaly.episode.v1`, latency profiling; AT-05 first pass,
-  AT-06, AT-07). Write a week-11 plan section first. Score with one thread per worker (ADR-0018 point 6); the
-  detection image must install `ml/pipeline/requirements.lock` versions of scikit-learn/numpy/scipy/joblib.
-- Compose stack is stopped (volumes kept; 3 D1 days loaded). Start: `$env:POSTGRES_PORT="5434"` (see machine note),
-  then `docker compose -f infra/compose/docker-compose.yml --profile core --profile obs --env-file .env up -d --wait`
+- Weeks 1-11 of spec 16.2 are built; week 11 (detection service v1) is in "Week 11 plan" below (ADR-0019). Check the
+  CI run of the week-11 commit first (`gh run list`).
+- Next: week 12 of spec 16.2 (alerting service: consume `anomaly.episode.v1`, Alert aggregate and state machine,
+  suppression, outbox, Testcontainers; end-to-end detection demo; AT-05 first pass, AT-06, AT-07). Write a week-12
+  plan section first. Alerting must be idempotent on (episodeId, type, triggerEventId) and resolve alerts whose
+  episode never closes (detection restarts lose open episodes, ADR-0019).
+- Compose stack: running or stopped, volumes hold only smoke-test and benchmark data (the 3 D1 days were deleted by
+  the week-11 smoke test). Start: `$env:POSTGRES_PORT="5434"` (see machine note), then
+  `docker compose -f infra/compose/docker-compose.yml --profile core --profile obs --env-file .env up -d --wait`
   (with `obs`, also `$env:PROMETHEUS_PORT="9091"`). If the gateway answers 503 with `UNKNOWN_TOPIC_OR_PARTITION`,
   run `kafka-init`.
 - Open questions for Leith: (1) the free NVD key for Dependency-Check (`gh secret set NVD_API_KEY`); without it CI
@@ -132,7 +133,7 @@ Later stages follow spec 16.2 (week 5: gateway hardening; week 6: data foundatio
 
 ## Commands (PowerShell, from this folder)
 ```powershell
-# whole stack (infrastructure + gateway :8081 + detection stub + analytics :8082)
+# whole stack (infrastructure + gateway :8081 + detection :8084 + analytics :8082)
 docker compose -f infra/compose/docker-compose.yml --profile core --env-file .env up -d --build --wait
 docker compose -f infra/compose/docker-compose.yml --profile core logs -f analytics-service
 # end-to-end smoke test; --clean DELETES the stack's Kafka + database volumes first
@@ -153,11 +154,13 @@ mvn verify                            # + integration tests *IT (Failsafe, Testc
 # gateway (from services\ingestion-gateway\; mvn test / mvn verify work here too, for this service only)
 mvn package -DskipTests; & "$env:JAVA_HOME\bin\java" -jar target\ingestion-gateway-0.1.0.jar
 
-# detection stub (from services\detection-service\; the Kafka tests need the compose Kafka, else they skip
-# and the 80 % coverage gate fails)
+# detection (from services\detection-service\; the Kafka tests need the compose Kafka, else they skip
+# and the 80 % coverage gate fails). Install: pip install -c requirements.lock -e ..\..\libs\telemetry-features -e ".[dev]"
 .venv\Scripts\python -m pytest -q
 .venv\Scripts\python -m ruff check .; .venv\Scripts\python -m ruff format --check .; .venv\Scripts\python -m mypy; .venv\Scripts\lint-imports
-.venv\Scripts\python -m detection_service
+$env:DETECTION_ALLOW_STAGED="true"; .venv\Scripts\python -m detection_service     # rc.1 is STAGED until week 13
+# BM-07 in the image (2 CPUs): docker run --rm --cpus 2 -v "${PWD}\..\..\ml\registry:/app/registry:ro" -e DETECTION_ALLOW_STAGED=true --entrypoint python telemetry/detection-service:1.0.0 -m detection_service.benchmark --repeats 2000
+# BM-08 (from the repo root, stack running): simulator\.venv\Scripts\python bench\scripts\bm08.py --path consumer|predict --rate 250 --duration 360 --warmup 60
 
 # analytics (from services\analytics-service\)
 mvn package -DskipTests; & "$env:JAVA_HOME\bin\java" -jar target\analytics-service-0.1.0.jar
@@ -379,6 +382,58 @@ Progress:
   compose stack first (memory). Report `ml/reports/models/train-val-seed42.json`.
 - Val results: HGB selected (PR-AUC 0.984, F1 0.941, incident recall 100 %, lead 13 min, 8 ms p99), registered `1.0.0-rc.1`; LR 0.975 / 15.7 false alerts; RF 0.983 / 7.2 but 109 ms p99; IF 0.48. **ML-09 (false alerts <= 1.0 / 100 instance-days) is far off (7-19)**: the
   target of the week-13 improvement cycle. Test set not scored yet (0 of 3 scorings used).
+
+## Week 11 plan: detection service v1 (spec 16.2; written 2026-12-17, Claude's recommendations)
+Key outputs (spec 16.2 row 11): **detection service v1; BM-07 and BM-08 first measurements.** (AT-05..07 belong to
+week 12's row: they need the alerting service.) Covers FR-DET-01..06, 09, 10; FR-DET-07 (hot swap, shadow) and 08
+(drift) are S and move to week 17. Same rules: contracts first, planted bugs, ADR-0019, CI green.
+Decisions:
+- **HTTP: FastAPI + uvicorn** (spec 6.5) replaces the stdlib server; uvicorn in a thread, the consume loop in the main
+  thread; predict requests on a bounded pool. Endpoints: /health/live, /health/ready, /metrics, POST /v1/predict,
+  GET /v1/model (activation endpoint with FR-DET-07 in week 17).
+- **Model loading** (FR-DET-06, spec 9.8): registry folder mounted read-only; SHA-256 of every file checked BEFORE
+  `joblib.load`; feature-set version and ordered feature names equal to `telemetry_features`; installed
+  scikit-learn/numpy/scipy/joblib/telemetry-features equal to the manifest. Any mismatch: the process exits with the
+  reason (never scores with an unverified model). Status STAGED is refused unless `DETECTION_ALLOW_STAGED=true`
+  (dev/CI only, logged as a warning) until the week-13 gate marks a model VERIFIED.
+- **rc.1 binaries committed** (380 KB, integrity by the manifest hashes) so compose and CI run the real model;
+  supersedes ADR-0018's "binaries git-ignored" for registered versions only.
+- **Lock file**: `services/detection-service/requirements.lock` (image installs it); a test checks its ML library
+  versions equal `ml/pipeline/requirements.lock` (spec 9.8: same lock for training and serving).
+- **Window store** (spec 7.3): per instance at most 60 samples, strictly increasing timestamps. A late or duplicate
+  sample is scored on a temporary causal window (samples before it), not stored, counted, and kept out of the episode
+  policy. A gap > 5 min resets the window (cold start). First 20 samples after a cold start: `warmup=true`, passed to
+  the episode policy as negatives (FR-DET-09).
+- **Micro-batch**: at most 64 records or 20 ms (FR-DET-02); one `predict_proba` per micro-batch; publish, flush, then
+  commit offsets. One BLAS/OpenMP thread (ADR-0018 point 6).
+- **Episodes** (FR-DET-04): contract `anomaly-episode.1.0.json`; OPENED / UPDATED (new peak) / CLOSED; episodeId =
+  UUIDv5(instanceId, opening eventId), so a replay after a crash gives the same id; explanation = top-3 key metrics
+  by |z| of the current sample against the instance's own window. Published before the offset commit.
+- **Latency** (spec 4.3): stage histograms (parse, window, features, model, publish), LAT-MODEL per micro-batch
+  (BM-07), LAT-INF per event (BM-08). Rehearsal on the dev machine, disclosed as such (like week 7).
+Steps: D1 contracts (episode event, GET /v1/model, contract-to-feature names); D2 registry loader + lock + rc.1
+binaries; D3 window store + scorer + parity with the offline pipeline; D4 episodes; D5 FastAPI + micro-batch loop +
+metrics; D6 image, compose, smoke test; D7 BM-07/BM-08 rehearsal, ADR-0019, docs, CI.
+
+Progress (all 2026-12-17):
+- CI of weeks 9-10 had failed: pandera 0.37.0 was yanked from PyPI; pinned 0.36.0 (`82eddfe`).
+- D1-D6 done: contracts (episode, `GET /v1/model`, `CONTRACT_METRICS` in the feature library); registry loader;
+  `requirements.lock`; rc.1 binaries committed; window store, scorer, episodes; FastAPI; micro-batch loop; image
+  installs the lock (`pip check`), compose mounts `ml/registry` read-only. 80 pytest tests, 93 % coverage; live =
+  training path exactly (atol 1e-12) on rc.1. Smoke test `--clean --obs` **77/77** (deleted the 3 loaded D1 days:
+  reload with `bulk_load.py --days 3` when week 14 needs them).
+- Finding from the smoke test: 18 of 24 episodes opened 21-36 samples after a cold start (partial windows; positives
+  3.4 % at positions 21-40 vs 1.7-2 % later). Fix: episodes only from full windows (`DETECTION_EPISODE_MIN_HISTORY`
+  59); week 13 may train on partial windows to shorten the 15-min blind time after a restart.
+- BM-07 (in the image, `--cpus 2`): LAT-MODEL p99 **8.2 ms** (target 20, stretch 10); whole micro-batch p99 20.7 ms.
+- BM-08 rehearsal (250 req/s, 6 min) found three bugs, all fixed with tests: (1) `consume(64, timeout)` waits for 64
+  records (librdkafka), so every micro-batch was full and records waited ~250 ms: now 1 record, then what is
+  fetched, then one at a time until 20 ms; (2) `/v1/predict` one request per `predict_proba` saturated at 108 req/s:
+  now the event loop hands bodies to ONE scoring thread that batches what is waiting (32 validating threads gave
+  p99 368 ms through GIL hand-offs); (3) load accounting by time window / first N corpus lines was wrong on a reused
+  stack: now by eventId over the lines JMeter logs (`sample_variables=line`, corpus has a 3rd column). bm08.py
+  fails a run whose client misses the rate. Final: consumer p95 70 / p99 95 ms, predict p95 65 / p99 112 ms
+  (must met; predict stretch missed). Smoke 77/77 again (episodes 24 -> 3 with the full-window rule). ADR-0019.
 
 ## Stage 2 plan: walking skeleton (spec 16.2, week 4)
 Goal (gate G1): **simulator -> gateway -> Kafka -> pass-through stub -> analytics writer ->

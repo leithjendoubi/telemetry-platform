@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "detection-service"
-version = "0.1.0"
-description = "Detection service. Stage 2: pass-through stub telemetry.raw.v1 -> telemetry.scored.v1 (spec FR-DET, CLAUDE.md step 2)"
+version = "1.0.0"
+description = "Detection service v1: scores telemetry.raw.v1 with the registered model, publishes telemetry.scored.v1 and anomaly.episode.v1 (spec FR-DET, ADR-0019)"
 requires-python = ">=3.12"
 dependencies = [
   "confluent-kafka>=2.6,<3",   # spec 6.5
@@ -13,6 +13,17 @@ dependencies = [
   "prometheus-client>=0.21,<1", # /metrics (spec 8.2, 12.2)
   "opentelemetry-sdk~=1.45",    # traces (spec 6.5, 12.1; ADR-0013)
   "opentelemetry-exporter-otlp-proto-http~=1.45",
+  # model serving (spec 6.5, 9.8). The versions of scikit-learn, numpy, scipy and joblib must equal the training
+  # lock ml/pipeline/requirements.lock: the image installs requirements.lock, a test compares the two.
+  "telemetry-features>=1,<2",   # libs/telemetry-features, installed from the repository
+  "scikit-learn>=1.10,<1.11",
+  "numpy>=2,<3",
+  "scipy>=1.18",
+  "joblib>=1.6",
+  "pyarrow>=26",
+  "threadpoolctl>=3.8",
+  "fastapi>=0.168,<1",
+  "uvicorn>=0.58,<1",
 ]
 
 [project.optional-dependencies]
@@ -23,6 +34,7 @@ dev = [
   "pytest-cov==7.1.0",
   "pip-audit==2.10.1",
   "import-linter==2.15",
+  "httpx>=0.28",  # FastAPI TestClient
 ]
 
 [tool.setuptools.packages.find]
@@ -56,11 +68,11 @@ warn_redundant_casts = true
 check_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["jsonschema.*"]
+module = ["jsonschema.*", "sklearn.*", "joblib", "pyarrow", "pyarrow.*", "scipy.*", "threadpoolctl"]
 ignore_missing_imports = true
 
-# spec 13.5 "import-linter": the scoring logic must not depend on Kafka or on the service loop,
-# so the real model can replace it and be tested without a broker.
+# spec 13.5 "import-linter": the detection core (registry, windows, scorer, episodes) must not depend on Kafka,
+# HTTP or the service loop, so it is tested without a broker and shared by the consumer and /v1/predict.
 [tool.importlinter]
 root_package = "detection_service"
 include_external_packages = true
@@ -68,7 +80,11 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "scoring is independent of Kafka and of the service loop"
 type = "forbidden"
-source_modules = ["detection_service.scoring", "detection_service.config"]
+source_modules = [
+  "detection_service.scoring", "detection_service.config", "detection_service.registry",
+  "detection_service.windows", "detection_service.scorer", "detection_service.episodes",
+]
 forbidden_modules = [
-  "detection_service.service", "detection_service.__main__", "confluent_kafka", "prometheus_client", "opentelemetry",
+  "detection_service.service", "detection_service.__main__", "detection_service.api", "confluent_kafka",
+  "prometheus_client", "opentelemetry", "fastapi", "uvicorn",
 ]
