@@ -11,9 +11,10 @@ COPY services/detection-service/src /src/src
 RUN --mount=type=cache,target=/root/.cache/pip /opt/venv/bin/pip install /src
 
 FROM python:3.12.16-slim-trixie
-# Security fix the base image does not contain yet (libzstd1 CVE-2026-124851, fixed in 1.5.7+dfsg-1+deb13u1; Trivy,
-# CI stage 4, 2026-11-30). Only this package. Remove this line once a newer python tag includes it.
-RUN apt-get update && apt-get install -y --only-upgrade --no-install-recommends libzstd1 \
+# Security updates of the base image (ADR-0017): every pending Debian security fix is applied at build time
+# instead of one package at a time, so a fix published after the tag (Trivy, CI stage 4) does not wait for a new
+# python tag.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=build /opt/venv /opt/venv

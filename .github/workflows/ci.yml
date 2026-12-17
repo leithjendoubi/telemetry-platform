@@ -61,6 +61,11 @@ jobs:
           ruff check .
           ruff format --check .
           mypy
+      - name: Feature library and ML pipeline lint and types (ruff, mypy)
+        run: |
+          pip install -e libs/telemetry-features -e "ml/pipeline[dev]"
+          (cd libs/telemetry-features && ruff check . && ruff format --check . && mypy)
+          (cd ml/pipeline && ruff check . && ruff format --check . && mypy)
       - name: Bench scripts lint (bench/ruff.toml extends the simulator's rules)
         run: |
           ruff check bench
@@ -94,6 +99,11 @@ jobs:
       - name: Simulator tests (contract validation included)
         working-directory: simulator
         run: pytest -q
+      - name: Feature library and ML pipeline tests (coverage gates in pyproject.toml)
+        run: |
+          pip install -e libs/telemetry-features -e "ml/pipeline[dev]"
+          (cd libs/telemetry-features && pytest -q -p no:cacheprovider)
+          (cd ml/pipeline && pytest -q -p no:cacheprovider)
       - name: Bench tool tests (latency report, corpus, accounting window)
         run: |
           pip install -r bench/requirements.txt
@@ -135,6 +145,7 @@ jobs:
         run: |
           pipx run --spec pip-audit==2.10.1 pip-audit simulator
           pipx run --spec pip-audit==2.10.1 pip-audit services/detection-service
+          pipx run --spec pip-audit==2.10.1 pip-audit -r ml/pipeline/requirements.lock --no-deps --disable-pip
       - name: Java dependencies (OWASP Dependency-Check)
         # without the free NVD key the download of the vulnerability database takes hours
         if: env.NVD_API_KEY != ''

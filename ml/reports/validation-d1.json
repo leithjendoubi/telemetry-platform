@@ -1,0 +1,123 @@
+{
+  "dataset": "D1",
+  "content_sha256": "53639474d4c884a2bc62c4d261a0afb7c68461e619e1318ef3d2553692b38a50",
+  "rows": 19756092,
+  "rows_manifest": 19756092,
+  "duplicate_event_ids": 0,
+  "file_hash_errors": [],
+  "prevalence": 0.0120420070933057,
+  "incident_windows_without_positives": [],
+  "days": [
+    {
+      "day": "2026-12-07",
+      "rows": 1975589,
+      "schema_errors": [],
+      "non_increasing_times": 0,
+      "label_mismatch": 0,
+      "excluded_mismatch": 0,
+      "incident_mismatch": 0,
+      "boundary_jitter": 0,
+      "positives": 22046
+    },
+    {
+      "day": "2026-12-08",
+      "rows": 1975368,
+      "schema_errors": [],
+      "non_increasing_times": 0,
+      "label_mismatch": 0,
+      "excluded_mismatch": 0,
+      "incident_mismatch": 0,
+      "boundary_jitter": 0,
+      "positives": 20647
+    },
+    {
+      "day": "2026-12-09",
+      "rows": 1975446,
+      "schema_errors": [],
+      "non_increasing_times": 0,
+      "label_mismatch": 0,
+      "excluded_mismatch": 0,
+      "incident_mismatch": 0,
+      "boundary_jitter": 0,
+      "positives": 20131
+    },
+    {
+      "day": "2026-12-10",
+      "rows": 1975131,
+      "schema_errors": [],
+      "non_increasing_times": 0,
+      "label_mismatch": 0,
+      "excluded_mismatch": 0,
+      "incident_mismatch": 0,
+      "boundary_jitter": 0,
+      "positives": 19247
+    },
+    {
+      "day": "2026-12-11",
+      "rows": 1976014,
+      "schema_errors": [],
+      "non_increasing_times": 0,
+      "label_mismatch": 0,
+      "excluded_mismatch": 0,
+      "incident_mismatch": 0,
+      "boundary_jitter": 0,
+      "positives": 31795
+    },
+    {
+      "day": "2026-12-12",
+      "rows": 1975687,
+      "schema_errors": [],
+      "non_increasing_times": 0,
+      "label_mismatch": 0,
+      "excluded_mismatch": 0,
+      "incident_mismatch": 0,
+      "boundary_jitter": 0,
+      "positives": 31832
+    },
+    {
+      "day": "2026-12-13",
+      "rows": 1975651,
+      "schema_errors": [],
+      "non_increasing_times": 0,
+      "label_mismatch": 0,
+      "excluded_mismatch": 0,
+      "incident_mismatch": 0,
+      "boundary_jitter": 0,
+      "positives": 17212
+    },
+    {
+      "day": "2026-12-14",
+      "rows": 1975665,
+      "schema_errors": [],
+      "non_increasing_times": 0,
+      "label_mismatch": 0,
+      "excluded_mismatch": 0,
+      "incident_mismatch": 0,
+      "boundary_jitter": 0,
+      "positives": 24822
+    },
+    {
+      "day": "2026-12-15",
+      "rows": 1975818,
+      "schema_errors": [],
+      "non_increasing_times": 0,
+      "label_mismatch": 0,
+      "excluded_mismatch": 0,
+      "incident_mismatch": 0,
+      "boundary_jitter": 0,
+      "positives": 30128
+    },
+    {
+      "day": "2026-12-16",
+      "rows": 1975723,
+      "schema_errors": [],
+      "non_increasing_times": 0,
+      "label_mismatch": 0,
+      "excluded_mismatch": 0,
+      "incident_mismatch": 0,
+      "boundary_jitter": 0,
+      "positives": 20043
+    }
+  ],
+  "ok": true
+}

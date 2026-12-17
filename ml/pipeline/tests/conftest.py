@@ -1,0 +1,24 @@
+"""Shared fixtures: a tiny dataset made by the real simulator (35 services x 1 instance x 2 days)."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+
+import pytest
+from fleet_sim.config import FleetConfig
+from fleet_sim.offline import generate_dataset
+
+from telemetry_ml.data import Dataset
+
+REPO = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture(scope="session")
+def tiny(tmp_path_factory: pytest.TempPathFactory) -> Dataset:
+    cfg = FleetConfig.from_yaml(REPO / "simulator" / "configs" / "default.yaml")
+    cfg = replace(cfg, instances_per_service=1)
+    out = tmp_path_factory.mktemp("tiny")
+    generate_dataset(cfg, out, date(2026, 12, 7), 2, "parquet", "TINY")
+    return Dataset(out)

@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "telemetry-ml"
+version = "0.1.0"
+description = "ML pipeline: validate, featurise, train, calibrate, evaluate, package, register (spec 9, FR-MLP-01)"
+requires-python = ">=3.12"
+# exact versions: requirements.lock (pip freeze), shared with the detection image (spec 9.8: joblib pickles
+# are sensitive to library versions)
+dependencies = [
+  "telemetry-features",
+  "numpy>=2,<3",
+  "pandas>=3,<4",
+  "pyarrow>=26",
+  "scikit-learn>=1.10,<1.11",
+  "scipy>=1.18",
+  "joblib>=1.6",
+  "optuna>=5,<6",
+  "matplotlib>=3.11",
+  "pandera>=0.37",
+]
+
+[project.optional-dependencies]
+dev = [
+  "ruff==0.16.9",
+  "mypy==2.3.1",
+  "pandas-stubs==3.0.5.260914",
+  "pytest>=8",
+  "pytest-cov==7.1.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=telemetry_ml --cov-report=term-missing --cov-fail-under=80"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "RUF", "BLE", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+check_untyped_defs = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*", "sklearn", "sklearn.*", "scipy", "scipy.*", "joblib", "pandera", "pandera.*", "matplotlib", "matplotlib.*", "optuna", "optuna.*"]
+ignore_missing_imports = true
