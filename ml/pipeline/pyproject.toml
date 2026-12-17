@@ -19,7 +19,7 @@ dependencies = [
   "joblib>=1.6",
   "optuna>=5,<6",
   "matplotlib>=3.11",
-  "pandera>=0.37",
+  "pandera>=0.36,!=0.37.0",
   "threadpoolctl>=3.8",
 ]
 
