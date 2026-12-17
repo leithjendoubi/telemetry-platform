@@ -15,6 +15,7 @@ import threading
 import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BufferedIOBase
 from typing import Any
 
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
@@ -51,6 +52,9 @@ def _handler(
     class Handler(BaseHTTPRequestHandler):
         server_version = "detection-service"
         sys_version = ""
+        # keep-alive: callers such as baseline B0 reuse connections (HTTP/1.0 closed each one, and a client
+        # reusing a just-closed connection failed with "no bytes", week 7). Every answer has a Content-Length.
+        protocol_version = "HTTP/1.1"
 
         def do_GET(self) -> None:
             path = self.path.split("?", 1)[0]
@@ -65,17 +69,27 @@ def _handler(
 
         def do_POST(self) -> None:
             if self.path.split("?", 1)[0] != "/v1/predict" or predict is None:
+                self.close_connection = True  # the body was not read: this connection cannot be reused
                 self._send(404, b'{"status":404,"title":"Not Found"}', "application/problem+json")
                 return
-            length = int(self.headers.get("Content-Length") or 0)
-            if length > MAX_BODY:
-                self.close_connection = True  # do not read a body that will be refused
-                status, answer = (
-                    413,
-                    {"status": 413, "title": "Payload Too Large", "detail": f"over {MAX_BODY} bytes"},
-                )
+            too_large = (
+                413,
+                {"status": 413, "title": "Payload Too Large", "detail": f"over {MAX_BODY} bytes"},
+            )
+            if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+                body = _read_chunked(self.rfile, MAX_BODY)  # e.g. Java's HttpClient streams the body
+                if body is None:
+                    self.close_connection = True
+                    status, answer = too_large
+                else:
+                    status, answer = predict(body)
             else:
-                status, answer = predict(self.rfile.read(length))
+                length = int(self.headers.get("Content-Length") or 0)
+                if length > MAX_BODY:
+                    self.close_connection = True  # do not read a body that will be refused
+                    status, answer = too_large
+                else:
+                    status, answer = predict(self.rfile.read(length))
             kind = "application/json" if status == 200 else "application/problem+json"
             self._send(status, json.dumps(answer, separators=(",", ":")).encode(), kind)
 
@@ -90,6 +104,22 @@ def _handler(
             pass  # probes every few seconds would flood the logs
 
     return Handler
+
+
+def _read_chunked(stream: BufferedIOBase, limit: int) -> bytes | None:
+    """A Transfer-Encoding: chunked body (RFC 9112 section 7.1), or None when it exceeds `limit` bytes."""
+    body = bytearray()
+    while True:
+        size_line = stream.readline(1024)
+        size = int(size_line.split(b";", 1)[0].strip() or b"0", 16)
+        if size == 0:
+            while stream.readline(1024) not in (b"\r\n", b"\n", b""):
+                pass  # trailer fields
+            return bytes(body)
+        if len(body) + size > limit:
+            return None
+        body += stream.read(size)
+        stream.readline(1024)  # CRLF after the chunk
 
 
 class HttpApi:

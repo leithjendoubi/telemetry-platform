@@ -1,0 +1,4 @@
+extend = "../simulator/pyproject.toml"
+
+[lint.per-file-ignores]
+"tests/**" = ["S101"]   # assert is how tests check things

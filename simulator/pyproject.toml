@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fleet-sim"
-version = "0.1.0"
+version = "1.0.0"
 description = "Deterministic fleet telemetry simulator for the event-driven telemetry platform (spec CAP-PFE-2026-TEL-084, FR-SIM-*)"
 requires-python = ">=3.11"
 dependencies = [
@@ -32,6 +32,9 @@ fleet-sim = "fleet_sim.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+fleet_sim = ["py.typed"]   # the bench scripts type-check against the simulator
 
 [tool.ruff]
 line-length = 110

@@ -1,0 +1,60 @@
+{
+  "run_id": "d1-load-rehearsal",
+  "what": "FR-ANA-05 bulk load of D1 (first 3 of 10 days) and BM-12 compression ratio; rehearsal on the development machine",
+  "date": "2026-12-17",
+  "dataset": {
+    "name": "D1",
+    "manifest": "bench/datasets/d1/manifest.json",
+    "content_sha256": "53639474d4c884a2bc62c4d261a0afb7c68461e619e1318ef3d2553692b38a50",
+    "days_loaded": 3,
+    "rows_loaded": 5926403
+  },
+  "why_partial": "the development machine had about 28 GB of free disk; a full D1 load (19.76M rows, about 7.9 GB before compression) is left to the benchmark campaign on the reference host (spec 13.1, weeks 20-21)",
+  "load": {
+    "command": "bench/scripts/bulk_load.py simulator/data/d1 --days 3",
+    "rows_per_second_incl_aggregate_refresh": 14200.3,
+    "file_seconds": [
+      109.227,
+      115.371,
+      104.978
+    ],
+    "aggregate_refresh_seconds": 84.9,
+    "bm11_bulk_target_rows_per_second": 5000
+  },
+  "compression": {
+    "method": "compress_chunk on every chunk older than 7 days (what the policy of spec 8.4 does), then chunk_compression_stats",
+    "chunks": [
+      {
+        "chunk": "_hyper_1_64_chunk",
+        "day": "2026-12-07",
+        "before_bytes": 826302464,
+        "after_bytes": 144490496
+      },
+      {
+        "chunk": "_hyper_1_65_chunk",
+        "day": "2026-12-08",
+        "before_bytes": 826261504,
+        "after_bytes": 144531456
+      },
+      {
+        "chunk": "_hyper_1_66_chunk",
+        "day": "2026-12-09",
+        "before_bytes": 826351616,
+        "after_bytes": 144547840
+      }
+    ],
+    "before_bytes": 2478915584,
+    "after_bytes": 433569792,
+    "ratio": 5.72,
+    "bm12_target_ratio": 5.0
+  },
+  "notes": [
+    "one day chunk is about 788 MB before compression with its indexes; spec 8.4 estimates about 300 MB: to be validated against memory in week 14 (chunk interval)"
+  ],
+  "environment": {
+    "host": "Windows 11 development machine, Docker Desktop 29.1.3 (16 CPUs, 7.6 GiB to Docker)",
+    "postgres": "16.6",
+    "timescaledb": "2.17.2",
+    "reference_host": false
+  }
+}

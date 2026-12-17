@@ -1,0 +1,63 @@
+{
+  "run_id": "trial-b0-50",
+  "target": "b0",
+  "profile": {
+    "rate_rps": 50.0,
+    "duration_s": 40,
+    "warmup_s": 10.0,
+    "threads": 50
+  },
+  "started": "2026-12-17T13:28:42.897976+00:00",
+  "ended": "2026-12-17T13:29:27.124591+00:00",
+  "latency": {
+    "samples_total": 2020,
+    "samples_measured": 1521,
+    "warmup_s": 10.0,
+    "window_s": 29.653,
+    "throughput_rps": 51.29,
+    "ok": 1521,
+    "status_counts": {
+      "200": 1521
+    },
+    "error_5xx_ratio": 0.0,
+    "latency_ms": {
+      "p50": 9.0,
+      "p90": 30.0,
+      "p95": 36.0,
+      "p99": 48.799999999999955,
+      "p99.9": 57.0,
+      "max": 58.0,
+      "mean": 13.545036160420775
+    }
+  },
+  "accounting": {
+    "requests_sent": 2020,
+    "events_sent": 2020,
+    "accepted_events": 2020,
+    "other_status": 0,
+    "raw_records_added": null,
+    "rows_added": 2020,
+    "stored_in_sent_window_within_60s": 2020,
+    "duplicate_rows": 0
+  },
+  "accounting_ok": true,
+  "passed": true,
+  "environment": {
+    "host": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "docker": "29.1.3",
+    "docker_cpus": 16,
+    "docker_memory_bytes": 8170696704,
+    "containers": [
+      "telemetry-analytics-service telemetry/analytics-service:0.1.0",
+      "telemetry-baseline-sri telemetry/baseline-sri:0.1.0",
+      "telemetry-detection-service telemetry/detection-service:0.1.0",
+      "telemetry-ingestion-gateway telemetry/ingestion-gateway:0.1.0",
+      "telemetry-kafka apache/kafka:3.8.1",
+      "telemetry-otel-collector otel/opentelemetry-collector-contrib:0.166.0",
+      "telemetry-timescaledb timescale/timescaledb:2.17.2-pg16"
+    ],
+    "jmeter_image": "alpine/jmeter:5.6.3",
+    "reference_host": false
+  }
+}

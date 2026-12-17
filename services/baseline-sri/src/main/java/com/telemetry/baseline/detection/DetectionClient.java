@@ -27,6 +27,14 @@ public class DetectionClient {
         this.mapper = mapper;
     }
 
+    private byte[] bytes(ObjectNode body) {
+        try {
+            return mapper.writeValueAsBytes(body);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("cannot serialise the predict request", e);
+        }
+    }
+
     /** Predictions in the order of {@code events}. Any failure (timeout, 4xx, 5xx) is thrown. */
     public List<Scored> predict(List<ObjectNode> events) {
         ObjectNode body = mapper.createObjectNode();
@@ -35,7 +43,7 @@ public class DetectionClient {
         JsonNode answer = http.post()
                 .uri("/v1/predict")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
+                .body(bytes(body)) // a byte[] body is sent with Content-Length, not chunked
                 .retrieve()
                 .body(JsonNode.class);
         if (answer == null

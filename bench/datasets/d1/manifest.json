@@ -1,0 +1,206 @@
+{
+  "generator": {
+    "name": "fleet_sim",
+    "version": "1.0.0",
+    "modelVersion": "v1-faults-confounders"
+  },
+  "dataset": {
+    "name": "D1",
+    "start": "2026-12-07",
+    "days": 10,
+    "format": "parquet",
+    "sorted": "event_time, then service order, then instance"
+  },
+  "config": {
+    "seed": 42,
+    "services": 35,
+    "instances_per_service": 10,
+    "interval_seconds": 15,
+    "environment": "prod",
+    "regions": [
+      "eu-south-1",
+      "eu-west-1",
+      "eu-central-1"
+    ],
+    "drop_rate": 0.02,
+    "late_rate": 0.0025,
+    "duplicate_rate": 0.0025,
+    "jitter_ms": 500,
+    "agent_version": "1.0.0",
+    "api_key_template": "dev-{agent_id}",
+    "scenarios": {
+      "incidents_per_day": 180,
+      "self_healing_share": 0.15,
+      "weights": {
+        "S1": 1.0,
+        "S2": 1.0,
+        "S3": 1.0,
+        "S4": 1.0,
+        "S5": 1.0,
+        "S6": 1.0,
+        "S7": 0.25
+      },
+      "hold_minutes": [
+        3,
+        10
+      ],
+      "recovery_minutes": [
+        2,
+        6
+      ],
+      "cascade_services": [
+        2,
+        3
+      ],
+      "cascade_lag_minutes": [
+        2,
+        8
+      ]
+    },
+    "confounders": {
+      "traffic_spikes_per_day": 8,
+      "traffic_spike_factor": [
+        2,
+        5
+      ],
+      "traffic_spike_minutes": [
+        5,
+        30
+      ],
+      "deployments_per_day": 6,
+      "deployment_minutes_per_instance": [
+        1,
+        3
+      ],
+      "batch_job_service_share": 0.2,
+      "batch_job_minutes": [
+        20,
+        40
+      ],
+      "batch_job_hours_utc": [
+        0,
+        5
+      ]
+    }
+  },
+  "configSha256": "a9e3e9469890a87dd27a5538260ea8fd82eb539f7e063ff5b4b22673843db20f",
+  "totals": {
+    "rows": 19756092,
+    "expectedRowsWithoutDrops": 20160000,
+    "labelPositive": 237903,
+    "labelExcluded": 117109,
+    "labelPrevalence": 0.0120420070933057,
+    "incidents": 1652
+  },
+  "columns": [
+    "event_time",
+    "event_id",
+    "instance_id",
+    "service_name",
+    "environment",
+    "region",
+    "interval_seconds",
+    "cpu_usage_pct",
+    "mem_used_bytes",
+    "mem_limit_bytes",
+    "net_rx_bps",
+    "net_tx_bps",
+    "disk_read_bps",
+    "disk_write_bps",
+    "active_threads",
+    "http_rps",
+    "http_error_pct",
+    "http_p95_ms",
+    "gc_pause_ms_min",
+    "label",
+    "label_excluded",
+    "scenario",
+    "incident_id",
+    "delay_ms",
+    "duplicate"
+  ],
+  "files": [
+    {
+      "path": "date=2026-12-07/part-0000.parquet",
+      "rows": 1975589,
+      "bytes": 106158976,
+      "sha256": "30468a6134a91a3f2feb1eb535361bddec7bf37847f5444c669b36b0851f4aca",
+      "contentSha256": "2da326e201a4efc4ce58215050b0874d53f7b5cb58bb5d492f60487c78cdd0a6"
+    },
+    {
+      "path": "date=2026-12-08/part-0000.parquet",
+      "rows": 1975368,
+      "bytes": 106091221,
+      "sha256": "9681eee3d62e6da9a49312b4f4c2d54a8f7356c48be2c1664d3dbd2ab82038b9",
+      "contentSha256": "531b7811ae5b984f3093a34d40704492704d945d46bc26c2e55b2daac0f82aca"
+    },
+    {
+      "path": "date=2026-12-09/part-0000.parquet",
+      "rows": 1975446,
+      "bytes": 106094542,
+      "sha256": "07d6fa3f9db09c651db7a8472e67acd274356ec0734eb147cc0097f7932592f5",
+      "contentSha256": "03fb1f1fd1a675de9b225e63c0531d022fcef7368b3fbb77c5d83a4b0217e3ac"
+    },
+    {
+      "path": "date=2026-12-10/part-0000.parquet",
+      "rows": 1975131,
+      "bytes": 106113853,
+      "sha256": "11c0a48e06ea76bcf5d95efdd370ed4c8d273abc9e448ae8a9926ae2a6bfa141",
+      "contentSha256": "c4cfd5b64258c7951a5c4a9e86a2e89b4def9db54e528b6469d65b7dba0447fc"
+    },
+    {
+      "path": "date=2026-12-11/part-0000.parquet",
+      "rows": 1976014,
+      "bytes": 106193890,
+      "sha256": "139823bf698a9b14ec45bd4b423bc6b0de073f001eeeabbe72ef0a9e9266a244",
+      "contentSha256": "b329bdd6aeb77f3d54d4d0efce38999770bbd84118c0bfac9ba5fa151fe365de"
+    },
+    {
+      "path": "date=2026-12-12/part-0000.parquet",
+      "rows": 1975687,
+      "bytes": 105456227,
+      "sha256": "7258506ff1a6dd7f36ddd478abf33b26250bd56f3dd7f505ba1320da11fb1e36",
+      "contentSha256": "018287f89ba0049d2b70ccb738e84f8b8f7dd8e7ccf61d9c635f4271b037740a"
+    },
+    {
+      "path": "date=2026-12-13/part-0000.parquet",
+      "rows": 1975651,
+      "bytes": 105174384,
+      "sha256": "e4f3271d825df6ec4ac2d9131320e4f6e62e590efeb82c600c44af3b1b968c5d",
+      "contentSha256": "0d2c23d0a0102061ec85e13ed008175e0989740b203ffc2c56b301f39e6d2207"
+    },
+    {
+      "path": "date=2026-12-14/part-0000.parquet",
+      "rows": 1975665,
+      "bytes": 106230562,
+      "sha256": "8fe53985be3a2d5bd8142c678b34afeb6e190375b94ef65a7f62610279994f84",
+      "contentSha256": "957988ec3ed1325b71c4bf6473bcb93fc59adecba47e40e75bcbf491f9d80d40"
+    },
+    {
+      "path": "date=2026-12-15/part-0000.parquet",
+      "rows": 1975818,
+      "bytes": 106240361,
+      "sha256": "6e8130b50e90bfa4053c2fa33b519f151b4b71097246166bdfd0ccf484e6da16",
+      "contentSha256": "388fe60d8ec8a1faf00795adb51e19673e77300a0ad5be8c48be1ecf7b441629"
+    },
+    {
+      "path": "date=2026-12-16/part-0000.parquet",
+      "rows": 1975723,
+      "bytes": 106100702,
+      "sha256": "2a9035e5c0a3c9ce1a1053984506bd90742c79e22f3975450cf1fa630b2b956d",
+      "contentSha256": "f30fda3151cb91f0f21937ae7f95512c4ffe660d01ee5eccf2ac1dfd30d221bb"
+    }
+  ],
+  "incidentsFile": {
+    "path": "incidents.jsonl",
+    "lines": 1652,
+    "sha256": "332922fa6c1cb710c8b9ed9f12893d619160c1cfc70421ac446386af4831cb77"
+  },
+  "datasetContentSha256": "53639474d4c884a2bc62c4d261a0afb7c68461e619e1318ef3d2553692b38a50",
+  "environment": {
+    "python": "3.12.10",
+    "numpy": "2.5.4",
+    "pandas": "3.0.6",
+    "pyarrow": "26.0.0"
+  }
+}
