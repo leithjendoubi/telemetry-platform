@@ -2,10 +2,12 @@
 
     simulator -> gateway -> telemetry.raw.v1 -> detection (model) -> telemetry.scored.v1 + anomaly.episode.v1
               -> analytics -> TimescaleDB -> query API
+              -> alerting -> alerting_db -> outbox -> alert.state-changed.v1, feedback.label.v1, webhook
 
 It starts the compose stack, sends traffic with the simulator, then reconciles every hop:
 the number of events the gateway accepted must be the number of records on both topics, the number of rows in
-telemetry_event (with no duplicates), and the query endpoint must return the stored points.
+telemetry_event (with no duplicates), and the query endpoint must return the stored points. The simulator
+injects one S6 fault (AT-05); the acceptance tests AT-02..AT-07 run after the reconciliation.
 
 Run it with the simulator's Python, from the repository root (PowerShell):
 
@@ -29,6 +31,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from datetime import UTC, datetime, timedelta
@@ -51,7 +54,12 @@ KAFKA_BIN = "/opt/kafka/bin"
 GATEWAY = "http://localhost:8081"
 ANALYTICS = "http://localhost:8082"
 DETECTION = "http://localhost:8084"
+ALERTING = "http://localhost:8086"
 MODEL_VERSION = "1.0.0-rc.1"  # the registered model compose serves (DETECTION_MODEL_VERSION)
+# AT-05: a slow downstream on one instance, 15 virtual minutes into the run (the model needs 15 minutes of
+# history first, ADR-0019), with a 12-minute ramp: the failure is at minute 27 of the 40-minute run
+AT05_INSTANCE = "checkout-api-07"
+AT05_INJECT = f"S6:{AT05_INSTANCE}@15/12"
 
 
 # ---------------------------------------------------------------- small helpers
@@ -181,7 +189,7 @@ def main() -> int:
         "--obs", action="store_true", help="also start profile obs and check dashboards and traces"
     )
     parser.add_argument("--speed", type=float, default=60)
-    parser.add_argument("--duration", type=float, default=30)
+    parser.add_argument("--duration", type=float, default=40)
     parser.add_argument(
         "--instances", type=int, default=350, help="instances of the simulator config (default fleet)"
     )
@@ -191,6 +199,15 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    from alerting_acceptance import WebhookSink
+
+    # the alerting service notifies this receiver (FR-ALR-06); compose reads the URL from the environment
+    with WebhookSink() as sink:
+        os.environ["ALERTING_WEBHOOK_URL"] = sink.container_url
+        return smoke(args, sink)
+
+
+def smoke(args: argparse.Namespace, sink) -> int:
     compose = [*COMPOSE, "--profile", "obs"] if args.obs else COMPOSE
 
     # 1. stack up, from a clean state
@@ -208,9 +225,10 @@ def main() -> int:
     log("stack is up and empty")
 
     # 2. traffic
-    log(f"simulator: live --speed {args.speed:g} --duration {args.duration:g}")
+    log(f"simulator: live --speed {args.speed:g} --duration {args.duration:g} --inject {AT05_INJECT}")
     wall_start = datetime.now(UTC)
     env = dict(os.environ, PYTHONPATH=str(ROOT / "simulator" / "src"))
+    incidents_file = Path(tempfile.gettempdir()) / f"smoke-incidents-{os.getpid()}.jsonl"
     sim_out = run(
         [
             sys.executable,
@@ -223,6 +241,10 @@ def main() -> int:
             str(args.duration),
             "--url",
             f"{GATEWAY}/api/v1/telemetry/ingest",
+            "--inject",
+            AT05_INJECT,
+            "--incidents-out",
+            str(incidents_file),
         ],
         cwd=ROOT / "simulator",
         env=env,
@@ -258,6 +280,25 @@ def main() -> int:
     c.equal("kafka telemetry.scored.v1.dlq records", 0, topic_records("telemetry.scored.v1.dlq"))
     c.equal("lag of group detection", 0, group_lag("detection"))
     c.equal("lag of group analytics-writer", 0, group_lag("analytics-writer"))
+    # alerting (week 12): one alert per episode detection opened, nothing dead-lettered (FR-ALR-01)
+    deadline = time.monotonic() + 60
+    while group_lag("alerting-service") != 0 and time.monotonic() < deadline:
+        time.sleep(2)
+    c.equal("lag of group alerting-service", 0, group_lag("alerting-service"))
+    c.equal("kafka anomaly.episode.v1.dlq records", 0, topic_records("anomaly.episode.v1.dlq"))
+    opened = prometheus_value(
+        f"{DETECTION}/metrics", 'detection_episode_events_total{service="detection-service",type="OPENED"}'
+    )
+    c.equal(
+        "alerts = episodes opened by detection",
+        int(opened or 0),
+        int(sql_in("alerting_db", "SELECT count(*) FROM alert")),
+    )
+    c.equal(
+        "outbox rows all published",
+        "0",
+        sql_in("alerting_db", "SELECT count(*) FROM outbox WHERE published_at IS NULL"),
+    )
     c.true(
         "simulator: some events delivered twice (B5)", numbers["duplicates"] > 0, str(numbers["duplicates"])
     )
@@ -304,6 +345,8 @@ def main() -> int:
     c.equal("analytics /health/ready", "UP", http_json(f"{ANALYTICS}/health/ready")["status"])
     c.equal("detection /health/ready", "UP", http_json(f"{DETECTION}/health/ready")["status"])
     c.equal("detection container health", "healthy", container_health("telemetry-detection-service"))
+    c.equal("alerting /health/ready", "UP", http_json(f"{ALERTING}/health/ready")["status"])
+    c.equal("alerting container health", "healthy", container_health("telemetry-alerting-service"))
     model = http_json(f"{DETECTION}/v1/model")
     c.equal("detection /v1/model version (FR-DET-06)", MODEL_VERSION, model["version"])
     c.equal("detection /v1/model files verified", 2, len(model["files"]))
@@ -361,6 +404,15 @@ def main() -> int:
     log("acceptance tests AT-02, AT-03, AT-04")
     for check in run_all(lambda q: sql_in("ingestion_db", q), sql, topic_records):
         c.equal(check.name, check.expected, check.actual)
+
+    # 9b. acceptance tests AT-05..AT-07 (alerting, week 12)
+    from alerting_acceptance import run_all as alerting_tests
+
+    log("acceptance tests AT-05, AT-06, AT-07")
+    for alert_check in alerting_tests(
+        incidents_file, AT05_INSTANCE, lambda q: sql_in("alerting_db", q), sink
+    ):
+        c.equal(alert_check.name, alert_check.expected, alert_check.actual)
 
     # 10. dashboards and traces (week 5 B3/B4), with --obs only
     if args.obs:

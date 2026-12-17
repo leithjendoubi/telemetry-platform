@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__
 from .config import ConfigError, FleetConfig
-from .live import LiveRunner
+from .live import Injection, LiveRunner
 from .model import FleetModel
 from .offline import OutputError, generate_dataset, incidents_between, write_incidents
 
@@ -87,6 +87,7 @@ def _cmd_live(args: argparse.Namespace) -> int:
         workers=args.workers,
         max_retries=args.max_retries,
         log=lambda m: print(m, flush=True),
+        inject=[Injection.parse(text) for text in args.inject or []],
     )
     try:
         runner.run()
@@ -127,6 +128,14 @@ def build_parser() -> argparse.ArgumentParser:
     lv.add_argument("--workers", type=int, default=16, help="parallel HTTP connections")
     lv.add_argument("--max-retries", type=int, default=5)
     lv.add_argument("--incidents-out", help="write the ground truth (JSONL) of the run's time window here")
+    lv.add_argument(
+        "--inject",
+        action="append",
+        metavar="S6:INSTANCE@MIN[/RAMP]",
+        help="add a fault (S1..S6, not self-healing) on INSTANCE, MIN minutes after the run's virtual start, "
+        "with a "
+        "ramp of RAMP minutes (default: middle of the scenario's range); repeatable (AT-05)",
+    )
     lv.set_defaults(func=_cmd_live)
     return parser
 

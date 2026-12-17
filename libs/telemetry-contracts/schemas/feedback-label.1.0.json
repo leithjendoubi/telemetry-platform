@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.telemetry.local/schemas/feedback-label/1.0.json",
+  "title": "FeedbackLabelEvent",
+  "description": "Value of one Kafka record on topic feedback.label.v1 (key = instanceId). Published by the alerting service through its transactional outbox when an operator corrects the model (spec 7.5, 8.3, FR-ALR-05): a FALSE_POSITIVE override gives label 0, a CONFIRMED override label 1, both over the episode's time range. Read in batch by the ML pipeline (retention 365 d). At-least-once: consumers de-duplicate on labelId.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "labelId",
+    "alertId",
+    "episodeId",
+    "subject",
+    "from",
+    "to",
+    "label",
+    "source",
+    "actor",
+    "actorRole",
+    "reason",
+    "modelVersion",
+    "createdAt"
+  ],
+  "properties": {
+    "labelId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "alertId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "episodeId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "serviceName",
+        "instanceId"
+      ],
+      "properties": {
+        "serviceName": {
+          "$ref": "#/$defs/identifier"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/identifier"
+        }
+      }
+    },
+    "from": {
+      "description": "Start of the labelled range: the episode's openedAt (event time).",
+      "type": "string",
+      "format": "date-time"
+    },
+    "to": {
+      "description": "End of the labelled range: the episode's closedAt, or the time of the override while the episode is still open.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "label": {
+      "description": "Corrected label for every sample of the instance in [from, to]: 0 = normal (false positive), 1 = anomalous (confirmed).",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "source": {
+      "description": "The override that produced the label.",
+      "enum": [
+        "FALSE_POSITIVE",
+        "CONFIRMED"
+      ]
+    },
+    "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "actorRole": {
+      "enum": [
+        "OPERATOR",
+        "ADMIN"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 1000
+    },
+    "modelVersion": {
+      "description": "Model version that raised the episode, so a label is never applied to the wrong model's errors.",
+      "$ref": "#/$defs/identifier"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    }
+  }
+}

@@ -20,6 +20,11 @@ It contains data shapes only, never business logic.
 | `schemas/anomaly-episode.1.0.json` | Value of one Kafka record on `anomaly.episode.v1` (spec 8.3, FR-DET-04): an episode OPENED, UPDATED or CLOSED. |
 | `examples/anomaly-episode.json` | Example record of `anomaly.episode.v1`. Must always validate. |
 | `openapi/detection-api.yaml` | OpenAPI 3.1 of the detection service (spec 8.2): `POST /v1/predict`, `GET /v1/model`. |
+| `schemas/alert-state-changed.1.0.json` | Value of one Kafka record on `alert.state-changed.v1` (spec 8.3, FR-ALR-05): one entry of an alert's timeline (raised, state change, confirmation). |
+| `examples/alert-state-changed.json` | Example record of `alert.state-changed.v1`. Must always validate. |
+| `schemas/feedback-label.1.0.json` | Value of one Kafka record on `feedback.label.v1` (spec 7.5, 8.3): an operator's corrected label over an episode's time range. |
+| `examples/feedback-label.json` | Example record of `feedback.label.v1`. Must always validate. |
+| `openapi/alerting-api.yaml` | OpenAPI 3.1 of the alerting service (spec 8.2, FR-ALR-03, 07): alerts, acknowledge, override, suppressions, SSE stream. |
 
 ## Kafka record of `telemetry.raw.v1` (produced by the ingestion gateway)
 
@@ -113,3 +118,13 @@ A raw record the detection service cannot process is copied there unchanged (sam
   before the consumer offsets are committed), so consumers must be idempotent on (`episodeId`, `type`, `triggerEventId`).
 - **Headers:** `event-type` = `AnomalyEpisodeOpened` / `AnomalyEpisodeUpdated` / `AnomalyEpisodeClosed`, `schema-version` =
   `1.0`, `produced-at`, `producer` = `detection-service/<version>`, `traceparent` of the scoring span.
+
+## Kafka records of the alerting service (`alert.state-changed.v1`, `feedback.label.v1`)
+
+- **Keys:** `alertId` for `alert.state-changed.v1` (one alert's entries stay in order), `subject.instanceId` for
+  `feedback.label.v1` (spec 8.3).
+- **Values:** UTF-8 JSON matching `alert-state-changed.1.0.json` and `feedback-label.1.0.json`. Both are written to the
+  alerting database's outbox in the same transaction as the change they describe, then published by a relay
+  (FR-ALR-05): at-least-once, so consumers de-duplicate on `timelineId` and `labelId`.
+- **Headers:** `event-type` = the record's `eventType` (state changes) or `FeedbackLabelCreated` (labels),
+  `schema-version` = `1.0`, `produced-at`, `producer` = `alerting-service/<version>`.

@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.telemetry.local/schemas/alert-state-changed/1.0.json",
+  "title": "AlertStateChangedEvent",
+  "description": "Value of one Kafka record on topic alert.state-changed.v1 (key = alertId). Published by the alerting service through its transactional outbox for every entry of an alert's timeline (spec 7.3, 7.5, 8.3, FR-ALR-05): the alert being raised (fromState null), every state change, and the commands that leave the state unchanged (CONFIRMED). Delivery is at-least-once: consumers de-duplicate on timelineId.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "timelineId",
+    "alertId",
+    "episodeId",
+    "subject",
+    "eventType",
+    "fromState",
+    "toState",
+    "severity",
+    "actor",
+    "reason",
+    "at"
+  ],
+  "properties": {
+    "timelineId": {
+      "description": "Id of the timeline entry (alert_event.id): increases with every entry of the alerting service, the same id as the SSE event id.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "alertId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "episodeId": {
+      "description": "The detection episode the alert belongs to (one alert per episode, FR-ALR-01).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "serviceName",
+        "instanceId"
+      ],
+      "properties": {
+        "serviceName": {
+          "$ref": "#/$defs/identifier"
+        },
+        "instanceId": {
+          "$ref": "#/$defs/identifier"
+        }
+      }
+    },
+    "eventType": {
+      "description": "Domain event of spec 7.3. AlertEpisodeUpdated: new peak or severity while the state stays; AlertConfirmed: operator confirmed a true positive (state unchanged).",
+      "enum": [
+        "AlertRaised",
+        "AlertSuppressed",
+        "AlertEpisodeUpdated",
+        "AlertAcknowledged",
+        "AlertMarkedFalsePositive",
+        "AlertConfirmed",
+        "AlertResolved"
+      ]
+    },
+    "fromState": {
+      "description": "State before the entry; null when the alert is raised.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/state"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "toState": {
+      "$ref": "#/$defs/state"
+    },
+    "severity": {
+      "description": "Severity after the entry (spec 7.3: CRITICAL if peak probability >= 0.95 and the episode lasts >= 3 minutes).",
+      "enum": [
+        "WARNING",
+        "CRITICAL"
+      ]
+    },
+    "actor": {
+      "description": "Who caused the entry: 'detection' for episode records, 'system' for automatic resolution, otherwise the operator.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "reason": {
+      "description": "Operator reason (false positive: at least 5 characters) or the system's explanation; null when none.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 1000
+    },
+    "at": {
+      "description": "Alerting service clock (UTC) when the entry was recorded.",
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "state": {
+      "enum": [
+        "OPEN",
+        "ACKNOWLEDGED",
+        "RESOLVED",
+        "FALSE_POSITIVE",
+        "SUPPRESSED"
+      ]
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    }
+  }
+}

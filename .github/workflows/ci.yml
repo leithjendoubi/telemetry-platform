@@ -73,7 +73,7 @@ jobs:
           pip install -r bench/requirements.txt
           mypy bench/scripts/smoke_test.py bench/scripts/trace_check.py bench/scripts/check_dashboards.py \
             bench/scripts/acceptance.py bench/scripts/bulk_load.py bench/scripts/latency_report.py \
-            bench/scripts/make_corpus.py bench/scripts/run_load.py
+            bench/scripts/make_corpus.py bench/scripts/run_load.py bench/scripts/alerting_acceptance.py
 
   unit-tests:
     name: "2. Unit and architecture tests"
@@ -158,7 +158,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [ingestion-gateway, detection-service, analytics-service, baseline-sri]
+        service: [ingestion-gateway, detection-service, analytics-service, alerting-service, baseline-sri]
     steps:
       - uses: actions/checkout@v6
       - name: Build image

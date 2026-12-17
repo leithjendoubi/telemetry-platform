@@ -190,6 +190,40 @@ services:
     stop_grace_period: 35s
     restart: unless-stopped
 
+  # ---------------------------------------------------------------- alerting (week 12, ADR-0020)
+  # anomaly.episode.v1 -> alerts (alerting_db) -> outbox -> alert.state-changed.v1, feedback.label.v1; REST + SSE.
+  # Webhook notifications (FR-ALR-06) only when ALERTING_WEBHOOK_URL is set (the smoke test sets it to its own sink).
+  alerting-service:
+    build:
+      context: ../..
+      dockerfile: services/alerting-service/Dockerfile
+    image: telemetry/alerting-service:0.1.0
+    container_name: telemetry-alerting-service
+    profiles: ["core"]
+    ports:
+      - "${ALERTING_PORT:-8086}:8086"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      POSTGRES_HOST: timescaledb
+      POSTGRES_PORT: "5432"
+      ALERTING_DB_USER: ${ALERTING_DB_USER:-alerting}
+      ALERTING_DB_PASSWORD: ${ALERTING_DB_PASSWORD:-alerting_dev_only}
+      ALERTING_WEBHOOK_URL: ${ALERTING_WEBHOOK_URL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Linux (CI) needs this for a webhook receiver on the host
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      timescaledb:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    stop_grace_period: 35s
+    restart: unless-stopped
+
   # ---------------------------------------------------------------- baseline B0 (profile bench, week 7)
   # Synchronous reference implementation of spec 13.3 (ADR-0016). Needs detection (core) for POST /v1/predict.
   # Start: ... --profile core --profile bench up -d --wait ; resource limits: docker-compose.bench.yml

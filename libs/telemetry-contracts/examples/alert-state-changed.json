@@ -1,0 +1,16 @@
+{
+  "timelineId": 42,
+  "alertId": "3d6a1f0e-2b7c-4e59-9a10-6f2e8c4b7d13",
+  "episodeId": "6f1c2a1e-58d4-5b6e-9a51-3c0f0b7d2e44",
+  "subject": {
+    "serviceName": "checkout-api",
+    "instanceId": "checkout-api-07"
+  },
+  "eventType": "AlertMarkedFalsePositive",
+  "fromState": "ACKNOWLEDGED",
+  "toState": "FALSE_POSITIVE",
+  "severity": "WARNING",
+  "actor": "operator.jane",
+  "reason": "planned load test on checkout",
+  "at": "2026-10-12T09:21:40.120Z"
+}
