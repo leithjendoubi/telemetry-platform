@@ -35,7 +35,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "up{job=~\"ingestion-gateway|detection-service|analytics-service\"}",
+          "expr": "up{job=~\"ingestion-gateway|detection-service|analytics-service|alerting-service\"}",
           "legendFormat": "{{job}}",
           "refId": "A"
         }
@@ -294,7 +294,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (service) (process_cpu_usage{service=~\"ingestion-gateway|analytics-service\"} * on (job, instance) system_cpu_count)",
+          "expr": "sum by (service) (process_cpu_usage{service=~\"ingestion-gateway|analytics-service|alerting-service\"} * on (job, instance) system_cpu_count)",
           "legendFormat": "{{service}}",
           "refId": "A"
         },
@@ -346,7 +346,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (service) (jvm_memory_used_bytes{service=~\"ingestion-gateway|analytics-service\"})",
+          "expr": "sum by (service) (jvm_memory_used_bytes{service=~\"ingestion-gateway|analytics-service|alerting-service\"})",
           "legendFormat": "{{service}} (JVM)",
           "refId": "A"
         },

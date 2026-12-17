@@ -235,6 +235,25 @@ class FleetModel:
     def steps_per_day(self) -> int:
         return self.config.steps_per_day
 
+    def inject(
+        self,
+        scenario: str,
+        instance_id: str,
+        onset_ms: int,
+        ramp_s: int,
+        hold_s: int = 300,
+        recovery_s: int = 180,
+    ):
+        """Adds an incident on one instance (live --inject, AT-05); see Schedule.inject. Returns it."""
+        name, sep, number = instance_id.rpartition("-")
+        if not sep or name not in SERVICE_NAMES or not number.isdigit():
+            raise ValueError(f"unknown instance {instance_id!r} (expected <service>-NN)")
+        incident = self.schedule.inject(
+            scenario, SERVICE_NAMES.index(name), int(number) - 1, onset_ms, ramp_s, hold_s, recovery_s
+        )
+        self._cache.clear()  # days generated before the injection do not contain it
+        return incident
+
     def service_day(self, service_idx: int, day_number: int) -> ServiceDay:
         """Generate (or fetch from a tiny cache) one service-day. Pure function of seed, service, day."""
         key = (service_idx, day_number)

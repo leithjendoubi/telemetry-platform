@@ -22,6 +22,7 @@ import contextlib
 import json
 import math
 import random
+import re
 import threading
 import time
 import urllib.error
@@ -35,6 +36,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .groundtruth import SCENARIOS
 from .model import MAX_DELAY_STEPS, FleetModel, ServiceDay, iso_ms
 
 MAX_COMPRESSED_WINDOW_S = 23 * 3600
@@ -73,6 +75,27 @@ class LiveStats:
         )
 
 
+@dataclass(frozen=True)
+class Injection:
+    """--inject SCENARIO:INSTANCE@MINUTE[/RAMP]: a fault MINUTE minutes after the run's virtual start."""
+
+    scenario: str
+    instance_id: str
+    onset_minutes: float
+    ramp_minutes: float
+
+    @staticmethod
+    def parse(text: str) -> Injection:
+        m = re.fullmatch(r"(S[1-6]):([a-z0-9-]+-\d{2})@(\d+(?:\.\d+)?)(?:/(\d+(?:\.\d+)?))?", text)
+        if m is None:
+            raise ValueError(
+                f"--inject {text!r}: expected e.g. S6:checkout-api-07@15/12 (minute, ramp minutes)"
+            )
+        spec = SCENARIOS[m.group(1)]
+        ramp = float(m.group(4)) if m.group(4) else (spec.ramp_min_s + spec.ramp_max_s) / 120
+        return Injection(m.group(1), m.group(2), float(m.group(3)), ramp)
+
+
 class LiveRunner:
     def __init__(
         self,
@@ -88,6 +111,7 @@ class LiveRunner:
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
         log: Callable[[str], None] | None = None,
+        inject: list[Injection] | None = None,
     ):
         if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
             raise ValueError("url must start with http:// or https://")
@@ -109,6 +133,8 @@ class LiveRunner:
         self._first_step: int | None = None  # first interval of the run (set by run)
         self._extras: dict[str, tuple[int, int]] = {}  # batchId -> (late, duplicates) inside it
         self.window_ms: tuple[int, int] | None = None  # virtual time covered by the last run
+        self.inject = list(inject or [])
+        self.injected: list = []  # the Incidents added by run() (ground truth of AT-05)
 
     def stop(self) -> None:
         self._stop.set()
@@ -233,6 +259,16 @@ class LiveRunner:
         virtual_end = None if window is None else virtual_start + window
         tick_start = math.floor(virtual_start / interval) * interval
         self._first_step = tick_start // interval
+        for inj in self.inject:  # AT-05: faults at a chosen minute of this run's virtual time
+            onset_s = tick_start + round(inj.onset_minutes * 60 / interval) * interval
+            ramp_s = round(inj.ramp_minutes * 60 / interval) * interval
+            incident = self.model.inject(inj.scenario, inj.instance_id, int(onset_s) * 1000, int(ramp_s))
+            self.injected.append(incident)
+            self.log(
+                f"injected {incident.incident_id} ({inj.scenario}) on {inj.instance_id}: "
+                f"onset +{inj.onset_minutes:g}"
+                f" min, failure +{inj.onset_minutes + ramp_s / 60:g} min of the run"
+            )
 
         self.log(
             f"live run: {cfg.services} agents, {cfg.instances} instances, speed x{self.speed:g}, "

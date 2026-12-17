@@ -61,14 +61,13 @@ Key spec sections: 6.5 technology stack, 8.1 ingest contract, 8.2 query API, 8.3
 ## Current status
 
 **Next session (written 2026-12-17; start here).**
-- Weeks 1-11 of spec 16.2 are built; week 11 (detection service v1) is in "Week 11 plan" below (ADR-0019). Check the
-  CI run of the week-11 commit first (`gh run list`).
-- Next: week 12 of spec 16.2 (alerting service: consume `anomaly.episode.v1`, Alert aggregate and state machine,
-  suppression, outbox, Testcontainers; end-to-end detection demo; AT-05 first pass, AT-06, AT-07). Write a week-12
-  plan section first. Alerting must be idempotent on (episodeId, type, triggerEventId) and resolve alerts whose
-  episode never closes (detection restarts lose open episodes, ADR-0019).
+- Weeks 1-12 of spec 16.2 are built; week 12 (alerting service) is in "Week 12 plan" below (ADR-0020). Check the
+  CI run of the week-12 commit first (`gh run list`).
+- Next: week 13 of spec 16.2 (model improvement cycle and the model gate: ML-09 false alerts are 7-19 per 100
+  instance-days vs 1.0; test set not scored yet, 0 of 3 scorings used; a VERIFIED model ends `DETECTION_ALLOW_STAGED`). Read spec 16.2
+  row 13 and 9.9 first and write a week-13 plan section. `feedback.label.v1` now exists for the retraining loop.
 - Compose stack: running or stopped, volumes hold only smoke-test and benchmark data (the 3 D1 days were deleted by
-  the week-11 smoke test). Start: `$env:POSTGRES_PORT="5434"` (see machine note), then
+  the week-11 and week-12 smoke tests). Start: `$env:POSTGRES_PORT="5434"` (see machine note), then
   `docker compose -f infra/compose/docker-compose.yml --profile core --profile obs --env-file .env up -d --wait`
   (with `obs`, also `$env:PROMETHEUS_PORT="9091"`). If the gateway answers 503 with `UNKNOWN_TOPIC_OR_PARTITION`,
   run `kafka-init`.
@@ -434,6 +433,58 @@ Progress (all 2026-12-17):
   stack: now by eventId over the lines JMeter logs (`sample_variables=line`, corpus has a 3rd column). bm08.py
   fails a run whose client misses the rate. Final: consumer p95 70 / p99 95 ms, predict p95 65 / p99 112 ms
   (must met; predict stretch missed). Smoke 77/77 again (episodes 24 -> 3 with the full-window rule). ADR-0019.
+
+## Week 12 plan: alerting service (spec 16.2; written 2026-12-17, Claude's recommendations)
+Key outputs (spec 16.2 row 12): **AT-05 (first pass), AT-06, AT-07.** Covers FR-ALR-01..07 (06 webhook is S, built now
+because AT-07 must show "not notified"), spec 7.3 (aggregate), 7.5 (state machine, Figure 4 read from the PDF page),
+8.2 (alerting API), 8.3 (alert.state-changed.v1, feedback.label.v1), 8.4 (alerting_db). Same rules: contracts first,
+planted bugs, ADR-0020, CI green.
+Decisions:
+- **Service** `services/alerting-service`: Java 21, Spring Boot 3.5 MVC on virtual threads, Spring Data JPA (spec 6.5),
+  Spring Kafka, Flyway, `alerting_db` with the `alerting` role; host port **8086**. Hexagonal packages of spec 7.4
+  (`domain` framework-free, `application`, `adapters.in`, `adapters.out`, `config`), enforced by ArchUnit.
+- **State machine (Figure 4):** new alert -> OPEN, or SUPPRESSED when an active rule matches; OPEN -> ACKNOWLEDGED
+  (acknowledge), OPEN/ACKNOWLEDGED -> FALSE_POSITIVE (override, reason >= 5 chars), OPEN/ACKNOWLEDGED/SUPPRESSED ->
+  RESOLVED (episode closed). FALSE_POSITIVE and RESOLVED are final; anything else is 409. Override CONFIRMED (OPEN,
+  ACKNOWLEDGED or RESOLVED) emits a positive label without changing state, once per alert.
+- **Idempotency (FR-ALR-01):** one alert per episodeId (unique); OPENED of a known episode, UPDATED without a higher
+  peak, CLOSED of a closed alert change nothing. Severity (spec 7.3): CRITICAL if peak >= 0.95 and the episode lasts
+  >= 3 min, recomputed on every episode record (it can only rise).
+- **Episodes that never close** (detection keeps them in memory, ADR-0019): a new OPENED for the same instance
+  resolves the older non-final alerts of that instance (detection never has two open episodes per instance), and a
+  fallback resolves alerts without an episode record for 24 h. Both by actor `system`, with the reason.
+- **Outbox (FR-ALR-05):** state change, timeline entry and outbox rows in ONE transaction; a polling relay (250 ms)
+  publishes in id order with an idempotent producer and sets `published_at` after the ack. Metrics: pending count and
+  oldest age (spec 12.x dashboard).
+- **Webhook (FR-ALR-06):** Slack-compatible `{"text": ...}` for each alert raised OPEN (never for SUPPRESSED), own
+  `notification` table with attempts and exponential backoff (1 s .. 5 min, 10 attempts); disabled when no URL.
+- **API (FR-ALR-07):** OpenAPI `alerting-api.yaml` first; `/api/v1/alerts` (cursor pagination), `/alerts/{id}` with
+  timeline, `acknowledge`, `override`, `/suppressions` (TTL 15 min .. 7 d, scope SERVICE or INSTANCE), SSE
+  `/alerts/stream` with event id = timeline id, `Last-Event-ID` resume from the database, 15-s heartbeat, 200
+  connections. **No authentication yet:** JWT/Keycloak arrive in week 15 and RBAC in week 17; until then the actor is
+  the `X-Actor` header (default `anonymous`) and the role is recorded as OPERATOR. Disclosed in README.
+- **Feedback label:** key instanceId; FALSE_POSITIVE -> label 0, CONFIRMED -> label 1, over [openedAt, closedAt or now].
+- **AT-05** needs a live S6: simulator `live --inject S6:<instance>@<minutes>` (adds a non-self-healing incident to
+  the schedule and to `--incidents-out`). AT-06/07 send contract-valid episode records to Kafka directly (deterministic).
+  AT-07's expiry: unit/IT with a fixed clock; live, the smoke test shortens the rule's `expires_at` in the database
+  (the API keeps the 15-min minimum).
+Steps: L1 contracts (state-changed, feedback-label, alerting API); L2 service skeleton + schema + compose; L3 domain;
+L4 use cases + Kafka + JPA + outbox relay + webhook + REST/SSE; L5 Testcontainers ITs; L6 simulator --inject,
+AT-05/06/07 in the smoke test, Grafana panels, CI; L7 ADR-0020, docs.
+
+Progress (all 2026-12-17; ADR-0020):
+- L1 contracts: `alert-state-changed.1.0.json`, `feedback-label.1.0.json` + examples, `openapi/alerting-api.yaml`;
+  simulator contract tests; planted bugs caught.
+- L2-L5 `services/alerting-service`: 52 unit + 12 IT (Testcontainers Kafka + TimescaleDB), coverage 91.7 % lines /
+  81.8 % branches; planted bugs caught (acknowledge from SUPPRESSED, SUPPRESSED notified). Bug found by the ITs:
+  `@GeneratedValue` on a manually assigned id -> "detached entity passed to persist" (the retry listener now logs
+  the root cause at attempt 1). Timeline ids from `nextval` before insert, so the payload holds its own id.
+- L6 simulator `live --inject S6:<instance>@<min>[/<ramp min>]` (6 tests, planted bug caught); compose service
+  `alerting-service` (:8086, webhook URL from `ALERTING_WEBHOOK_URL`, `host.docker.internal`); Prometheus job;
+  Grafana dashboard "Alerting" (8 panels); CI image matrix + mypy. `bench/scripts/alerting_acceptance.py` (own
+  webhook sink on port 18086). Smoke `--clean --obs` now 40 virtual minutes: **113/113** first run. AT-05: episode
+  opened 555 s before t_failure, alert stored 0.010 s after detection; 26 alerts = 26 episodes (more than week 11's
+  3 because 25 minutes run on full windows instead of 15: the ML-09 false-alert problem, week 13).
 
 ## Stage 2 plan: walking skeleton (spec 16.2, week 4)
 Goal (gate G1): **simulator -> gateway -> Kafka -> pass-through stub -> analytics writer ->

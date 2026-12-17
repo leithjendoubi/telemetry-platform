@@ -520,3 +520,130 @@ class AnalyticsOpenApiContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _validator(path):
+    from jsonschema import Draft202012Validator, FormatChecker
+
+    schema = helpers.load_json(path)
+    Draft202012Validator.check_schema(schema)
+    return schema, Draft202012Validator(schema, format_checker=FormatChecker())
+
+
+STATES = ["OPEN", "ACKNOWLEDGED", "RESOLVED", "FALSE_POSITIVE", "SUPPRESSED"]  # spec 7.5
+
+
+class AlertStateChangedContractTests(unittest.TestCase):
+    """Record of alert.state-changed.v1 (spec 8.3: alert ID, from-state, to-state, actor, reason)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.schema, cls.validator = _validator(helpers.ALERT_CHANGED_SCHEMA_PATH)
+        cls.example = helpers.load_json(helpers.ALERT_CHANGED_EXAMPLE)
+
+    def errors(self, doc):
+        return [e.message for e in self.validator.iter_errors(doc)]
+
+    def changed(self, **fields):
+        return dict(json.loads(json.dumps(self.example)), **fields)
+
+    def test_example_passes_and_spec_fields_are_required(self):
+        self.assertEqual(self.errors(self.example), [])
+        for field in ("alertId", "fromState", "toState", "actor", "reason", "timelineId", "at"):
+            self.assertIn(field, self.schema["required"], field)
+            broken = dict(self.example)
+            del broken[field]
+            self.assertTrue(self.errors(broken), f"{field} must be required")
+
+    def test_states_are_those_of_the_state_machine(self):
+        self.assertEqual(self.schema["$defs"]["state"]["enum"], STATES)
+        self.assertEqual(
+            self.errors(self.changed(fromState=None, toState="OPEN", eventType="AlertRaised")), []
+        )
+        self.assertTrue(self.errors(self.changed(toState="CLOSED")))
+        self.assertTrue(self.errors(self.changed(fromState="REOPENED")))
+
+    def test_ids_and_subject_are_checked(self):
+        self.assertTrue(self.errors(self.changed(alertId="alert-1")))
+        self.assertTrue(self.errors(self.changed(timelineId=0)))
+        self.assertTrue(self.errors(self.changed(subject={"serviceName": "checkout-api"})))
+        self.assertTrue(self.errors(self.changed(severity="INFO")))
+
+    def test_identifier_is_the_one_of_the_episode(self):
+        episode = helpers.load_json(helpers.EPISODE_SCHEMA_PATH)
+        self.assertEqual(self.schema["$defs"]["identifier"], episode["$defs"]["identifier"])
+
+
+class FeedbackLabelContractTests(unittest.TestCase):
+    """Record of feedback.label.v1 (spec 8.3: instance, time range, corrected label, alert ID, actor role)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.schema, cls.validator = _validator(helpers.FEEDBACK_SCHEMA_PATH)
+        cls.example = helpers.load_json(helpers.FEEDBACK_EXAMPLE)
+
+    def errors(self, doc):
+        return [e.message for e in self.validator.iter_errors(doc)]
+
+    def changed(self, **fields):
+        return dict(json.loads(json.dumps(self.example)), **fields)
+
+    def test_example_passes_and_spec_fields_are_required(self):
+        self.assertEqual(self.errors(self.example), [])
+        for field in ("subject", "from", "to", "label", "alertId", "actorRole"):
+            self.assertIn(field, self.schema["required"], field)
+            broken = dict(self.example)
+            del broken[field]
+            self.assertTrue(self.errors(broken), f"{field} must be required")
+
+    def test_label_is_binary_like_the_dataset(self):
+        self.assertEqual(self.errors(self.changed(label=1, source="CONFIRMED")), [])
+        for wrong in (2, -1, "0", True):
+            self.assertTrue(self.errors(self.changed(label=wrong)), repr(wrong))
+
+    def test_role_and_range_are_checked(self):
+        self.assertTrue(self.errors(self.changed(actorRole="VIEWER")))
+        self.assertTrue(self.errors(self.changed(to="later")))
+
+
+class AlertingOpenApiContractTests(unittest.TestCase):
+    """The alerting API (spec 8.2, FR-ALR-03, 07) must be valid OpenAPI 3.1 and agree with the records."""
+
+    @classmethod
+    def setUpClass(cls):
+        from openapi_spec_validator.readers import read_from_filename
+
+        cls.spec, _ = read_from_filename(str(helpers.ALERTING_OPENAPI_PATH))
+        cls.schemas = cls.spec["components"]["schemas"]
+
+    def test_document_is_valid_openapi_3_1(self):
+        from openapi_spec_validator import OpenAPIV31SpecValidator
+
+        errors = list(OpenAPIV31SpecValidator(self.spec).iter_errors())
+        self.assertEqual([e.message for e in errors], [])
+
+    def test_paths_of_spec_8_2(self):
+        paths = self.spec["paths"]
+        self.assertEqual(set(paths["/api/v1/alerts"]), {"get"})
+        names = {p["name"] for p in paths["/api/v1/alerts"]["get"]["parameters"]}
+        self.assertLessEqual({"state", "service", "cursor"}, names)
+        for path in ("/api/v1/alerts/{alertId}/acknowledge", "/api/v1/alerts/{alertId}/override"):
+            self.assertIn("post", paths[path], path)
+        self.assertEqual(set(paths["/api/v1/suppressions"]), {"get", "post"})
+        self.assertIn("delete", paths["/api/v1/suppressions/{ruleId}"])
+        self.assertIn(
+            "text/event-stream", paths["/api/v1/alerts/stream"]["get"]["responses"]["200"]["content"]
+        )
+
+    def test_states_and_limits_match_the_spec(self):
+        record = helpers.load_json(helpers.ALERT_CHANGED_SCHEMA_PATH)
+        self.assertEqual(self.schemas["State"]["enum"], record["$defs"]["state"]["enum"])
+        self.assertEqual(self.schemas["Severity"]["enum"], record["properties"]["severity"]["enum"])
+        self.assertEqual(
+            self.schemas["OverrideRequest"]["properties"]["type"]["enum"], ["FALSE_POSITIVE", "CONFIRMED"]
+        )
+        self.assertEqual(self.schemas["OverrideRequest"]["properties"]["reason"]["minLength"], 5)
+        ttl = self.schemas["SuppressionRequest"]["properties"]["ttlMinutes"]
+        self.assertEqual((ttl["minimum"], ttl["maximum"]), (15, 7 * 24 * 60))  # 15 min .. 7 days
+        feedback = helpers.load_json(helpers.FEEDBACK_SCHEMA_PATH)
+        self.assertEqual(feedback["properties"]["source"]["enum"], ["FALSE_POSITIVE", "CONFIRMED"])

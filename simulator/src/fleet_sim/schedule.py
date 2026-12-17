@@ -102,6 +102,7 @@ class Schedule:
         self.callers = _dependency_graph(config)
         self._candidates: dict[int, list[Incident]] = {}
         self._incidents: dict[int, list[Incident]] = {}
+        self._injected: dict[int, list[Incident]] = {}  # live --inject (AT-05), by onset day
 
     # ------------------------------------------------------------------ public
     def incidents(self, day_number: int) -> list[Incident]:
@@ -110,6 +111,12 @@ class Schedule:
             previous = self._filtered_candidates(day_number - 1)
             busy = _occupancy(previous)
             kept = [inc for inc in self._filtered_candidates(day_number) if not _conflicts(inc, busy)]
+            # injected incidents win: drawn ones that would overlap them on the same instance are dropped
+            injected = _occupancy(
+                [*self._injected.get(day_number, []), *self._injected.get(day_number + 1, [])]
+            )
+            kept = [inc for inc in kept if not _conflicts(inc, injected)]
+            kept.extend(self._injected.get(day_number, []))
             kept.sort(key=lambda i: (min(w.onset_ms for w in i.windows), i.incident_id))
             self._incidents[day_number] = kept
         return self._incidents[day_number]
@@ -143,6 +150,59 @@ class Schedule:
             labels.scenario[w.instance, inside] = inc.scenario
             labels.incident_id[w.instance, inside] = inc.incident_id
         return labels
+
+    def inject(
+        self,
+        scenario: str,
+        service: int,
+        instance: int,
+        onset_ms: int,
+        ramp_s: int,
+        hold_s: int,
+        recovery_s: int,
+    ) -> Incident:
+        """Adds one non-self-healing incident at a chosen place and time (live --inject, AT-05).
+
+        It replaces any drawn incident that would overlap it on that instance. Its id ends in 9001, 9002, ...
+        (drawn incidents of a day stay far below 9000). Call it before the affected days are generated: days
+        are cached by the model.
+        """
+        if scenario not in SCENARIOS or scenario == "S7":
+            raise ValueError(f"cannot inject {scenario!r}: one of S1..S6")
+        spec = SCENARIOS[scenario]
+        if not spec.ramp_min_s <= ramp_s <= spec.ramp_max_s:
+            raise ValueError(
+                f"{scenario} ramps take {spec.ramp_min_s // 60}..{spec.ramp_max_s // 60} minutes"
+            )
+        if not 0 <= service < self.config.services or not 0 <= instance < self.config.instances_per_service:
+            raise ValueError("no such instance in this fleet")
+        day = onset_ms // DAY_MS
+        peak = onset_ms + ramp_s * 1000
+        window = Window(
+            service=service,
+            instance=instance,
+            onset_ms=onset_ms,
+            peak_ms=peak,
+            hold_end_ms=peak + hold_s * 1000,
+            recovery_ms=peak + (hold_s + recovery_s) * 1000,
+            level=1.0,
+        )
+        day_tag = datetime.fromtimestamp(day * 86_400, tz=UTC).strftime("%Y%m%d")
+        sequence = 9001 + sum(len(v) for v in self._injected.values())
+        incident = Incident(
+            incident_id=f"{scenario}-{day_tag}-{sequence:04d}",
+            scenario=scenario,
+            root_service=service,
+            self_healing=False,
+            ramp_s=ramp_s,
+            latency_target_ms=1_450.0,
+            error_target_pct=9.5,
+            shape=0.5,
+            windows=(window,),
+        )
+        self._injected.setdefault(day, []).append(incident)
+        self._incidents.clear()
+        return incident
 
     # ------------------------------------------------------------------ drawing
     def _filtered_candidates(self, day_number: int) -> list[Incident]:

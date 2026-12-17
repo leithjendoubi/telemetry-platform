@@ -1,0 +1,334 @@
+openapi: 3.1.0
+info:
+  title: Alerting API
+  version: 1.0.0
+  description: |
+    REST and SSE interface of the alerting service (spec 8.2, FR-ALR-03, FR-ALR-07). Alerts are created from
+    anomaly.episode.v1 by the service itself; operators read them, acknowledge them, override them (false positive or
+    confirmed) and suppress new alerts of a service or instance for a while. Every command is audited in the alert's
+    timeline (actor, time, reason). State machine: spec 7.5 (commands that are not allowed in the current state get
+    409). Errors are RFC 9457 problem details.
+
+    Security: spec 8.2 requires JWT bearer tokens (VIEWER for reads, OPERATOR for commands). Keycloak arrives in week
+    15 and role checks in week 17; until then the API is unauthenticated, the actor of a command is the `X-Actor`
+    header (default `anonymous`) and its role is recorded as OPERATOR.
+servers:
+  - url: http://localhost:8086
+paths:
+  /api/v1/alerts:
+    get:
+      summary: Alerts, newest first, with cursor pagination
+      parameters:
+        - name: state
+          in: query
+          description: Only alerts in this state.
+          schema: { $ref: "#/components/schemas/State" }
+        - name: service
+          in: query
+          description: Only alerts of this service.
+          schema: { $ref: "#/components/schemas/Identifier" }
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page (opaque).
+          schema: { type: string, maxLength: 200 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: One page of alerts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/alerts/{alertId}:
+    get:
+      summary: One alert with its whole timeline
+      parameters:
+        - $ref: "#/components/parameters/AlertId"
+      responses:
+        "200":
+          description: The alert.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/alerts/{alertId}/acknowledge:
+    post:
+      summary: Acknowledge an OPEN alert (OPEN -> ACKNOWLEDGED)
+      parameters:
+        - $ref: "#/components/parameters/AlertId"
+        - $ref: "#/components/parameters/Actor"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: The alert after the command.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/alerts/{alertId}/override:
+    post:
+      summary: Mark an alert as a false positive, or confirm it as a true positive
+      description: |
+        FALSE_POSITIVE (from OPEN or ACKNOWLEDGED) moves the alert to FALSE_POSITIVE and publishes a negative
+        feedback label over the episode's time range. CONFIRMED (OPEN, ACKNOWLEDGED or RESOLVED; once per alert)
+        keeps the state and publishes a positive label (spec 7.5).
+      parameters:
+        - $ref: "#/components/parameters/AlertId"
+        - $ref: "#/components/parameters/Actor"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OverrideRequest" }
+      responses:
+        "200":
+          description: The alert after the command.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/alerts/stream:
+    get:
+      summary: Live alert timeline entries (Server-Sent Events)
+      description: |
+        One SSE event per timeline entry, `event: alert`, `id:` = timelineId, `data:` = the AlertStateChanged record
+        (alert-state-changed.1.0.json). A client that reconnects with `Last-Event-ID` receives every entry after
+        that id first (read from the database, so nothing is lost while it was away). A comment line is sent every
+        15 s; at most 200 connections per instance of the service, more get 429.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          schema: { type: string, pattern: "^[0-9]{1,18}$" }
+      responses:
+        "200":
+          description: The stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "429": { $ref: "#/components/responses/TooMany" }
+  /api/v1/suppressions:
+    get:
+      summary: Suppression rules, active ones first
+      parameters:
+        - name: active
+          in: query
+          description: Only active (true) or only ended (false) rules.
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/SuppressionRule" }
+    post:
+      summary: Suppress new alerts of a service or an instance for 15 minutes to 7 days
+      description: |
+        While the rule is active, every new alert whose subject matches is stored as SUPPRESSED and not notified
+        (FR-ALR-04, AT-07). Alerts that exist already are not changed. The rule ends by itself at `expiresAt`.
+      parameters:
+        - $ref: "#/components/parameters/Actor"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SuppressionRequest" }
+      responses:
+        "201":
+          description: The rule.
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuppressionRule" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/suppressions/{ruleId}:
+    delete:
+      summary: End a suppression rule now (it is kept, inactive, for the audit)
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/Actor"
+      responses:
+        "204": { description: Ended (or already ended). }
+        "404": { $ref: "#/components/responses/NotFound" }
+components:
+  parameters:
+    AlertId:
+      name: alertId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Actor:
+      name: X-Actor
+      in: header
+      description: Operator name until JWT arrives (week 15); `anonymous` when missing.
+      schema: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$" }
+  responses:
+    BadRequest:
+      description: Invalid parameter or body.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: No such alert or rule.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: The command is not allowed in the alert's current state (spec 7.5), or the alert changed meanwhile.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooMany:
+      description: Too many open streams.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Identifier:
+      type: string
+      pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    State:
+      enum: [OPEN, ACKNOWLEDGED, RESOLVED, FALSE_POSITIVE, SUPPRESSED]
+    Severity:
+      enum: [WARNING, CRITICAL]
+    Explanation:
+      type: object
+      required: [feature, value, baseline, zScore]
+      properties:
+        feature: { type: string }
+        value: { type: number }
+        baseline: { type: number }
+        zScore: { type: number }
+    Alert:
+      type: object
+      required: [alertId, episodeId, serviceName, instanceId, severity, state, openedAt, detectedAt, raisedAt,
+                 acknowledgedAt, closedAt, peakProbability, modelVersion, explanation, confirmed]
+      properties:
+        alertId: { type: string, format: uuid }
+        episodeId: { type: string, format: uuid }
+        serviceName: { $ref: "#/components/schemas/Identifier" }
+        instanceId: { $ref: "#/components/schemas/Identifier" }
+        severity: { $ref: "#/components/schemas/Severity" }
+        state: { $ref: "#/components/schemas/State" }
+        openedAt:
+          description: Event time of the episode's first sample.
+          type: string
+          format: date-time
+        detectedAt:
+          description: When detection published the opening record (start of SLO-4).
+          type: string
+          format: date-time
+        raisedAt:
+          description: When the alerting service stored the alert (visible from then on).
+          type: string
+          format: date-time
+        acknowledgedAt: { type: [string, "null"], format: date-time }
+        closedAt:
+          description: Event time of the episode's closing sample; null while the episode is open.
+          type: [string, "null"]
+          format: date-time
+        peakProbability: { type: number, minimum: 0, maximum: 1 }
+        modelVersion: { $ref: "#/components/schemas/Identifier" }
+        explanation:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/Explanation" }
+        confirmed: { type: boolean, description: An operator confirmed it as a true positive. }
+    TimelineEntry:
+      type: object
+      required: [timelineId, eventType, fromState, toState, actor, reason, at]
+      properties:
+        timelineId: { type: integer, minimum: 1 }
+        eventType: { type: string }
+        fromState:
+          oneOf:
+            - $ref: "#/components/schemas/State"
+            - type: "null"
+        toState: { $ref: "#/components/schemas/State" }
+        actor: { type: string }
+        reason: { type: [string, "null"] }
+        at: { type: string, format: date-time }
+    AlertDetail:
+      allOf:
+        - $ref: "#/components/schemas/Alert"
+        - type: object
+          required: [timeline]
+          properties:
+            timeline:
+              type: array
+              items: { $ref: "#/components/schemas/TimelineEntry" }
+    AlertPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Alert" }
+        nextCursor:
+          description: Pass as `cursor` for the next page; null on the last page.
+          type: [string, "null"]
+    OverrideRequest:
+      type: object
+      additionalProperties: false
+      required: [type, reason]
+      properties:
+        type: { enum: [FALSE_POSITIVE, CONFIRMED] }
+        reason:
+          description: At least 5 characters (spec 7.3) once surrounding spaces are removed.
+          type: string
+          minLength: 5
+          maxLength: 1000
+    SuppressionRequest:
+      type: object
+      additionalProperties: false
+      required: [scopeType, scopeValue, ttlMinutes, reason]
+      properties:
+        scopeType: { enum: [SERVICE, INSTANCE] }
+        scopeValue: { $ref: "#/components/schemas/Identifier" }
+        ttlMinutes:
+          description: 15 minutes to 7 days (spec 7.3, FR-ALR-03).
+          type: integer
+          minimum: 15
+          maximum: 10080
+        reason: { type: string, minLength: 5, maxLength: 1000 }
+    SuppressionRule:
+      type: object
+      required: [ruleId, scopeType, scopeValue, expiresAt, reason, createdBy, createdAt, active]
+      properties:
+        ruleId: { type: string, format: uuid }
+        scopeType: { enum: [SERVICE, INSTANCE] }
+        scopeValue: { $ref: "#/components/schemas/Identifier" }
+        expiresAt: { type: string, format: date-time }
+        reason: { type: string }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        active:
+          description: False once expired or ended; ended rules are kept for the audit.
+          type: boolean
+    Problem:
+      type: object
+      required: [status, title]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }

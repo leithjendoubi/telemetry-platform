@@ -1,0 +1,18 @@
+{
+  "labelId": "a9c4e1b2-0d3f-4a6e-8b57-2c1e9f0a7d64",
+  "alertId": "3d6a1f0e-2b7c-4e59-9a10-6f2e8c4b7d13",
+  "episodeId": "6f1c2a1e-58d4-5b6e-9a51-3c0f0b7d2e44",
+  "subject": {
+    "serviceName": "checkout-api",
+    "instanceId": "checkout-api-07"
+  },
+  "from": "2026-10-12T09:15:00.000Z",
+  "to": "2026-10-12T09:21:40.120Z",
+  "label": 0,
+  "source": "FALSE_POSITIVE",
+  "actor": "operator.jane",
+  "actorRole": "OPERATOR",
+  "reason": "planned load test on checkout",
+  "modelVersion": "1.0.0-rc.1",
+  "createdAt": "2026-10-12T09:21:40.120Z"
+}

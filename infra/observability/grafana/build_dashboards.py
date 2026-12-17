@@ -16,7 +16,7 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent / "dashboards"
 PROM = {"type": "prometheus", "uid": "prometheus"}
-SERVICES = "ingestion-gateway|detection-service|analytics-service"
+SERVICES = "ingestion-gateway|detection-service|analytics-service|alerting-service"
 # business endpoints only: probes and scrapes would hide the real latency
 API = 'uri!~"/health.*|/metrics"'
 
@@ -44,7 +44,10 @@ def panel(
         "datasource": PROM,
         "gridPos": {"x": x, "y": y, "w": w, "h": h},
         "targets": [target(e, legend, chr(ord("A") + i)) for i, (e, legend) in enumerate(targets)],
-        "fieldConfig": {"defaults": {"unit": unit, **options.pop("defaults", {})}, "overrides": []},
+        "fieldConfig": {
+            "defaults": {"unit": unit, **options.pop("defaults", {})},
+            "overrides": [],
+        },
         "options": dict(options),
     }
     if kind == "stat":
@@ -55,7 +58,11 @@ def panel(
         }
     if kind == "timeseries":
         p["options"] = {
-            "legend": {"displayMode": "table", "placement": "bottom", "calcs": ["lastNotNull", "max"]}
+            "legend": {
+                "displayMode": "table",
+                "placement": "bottom",
+                "calcs": ["lastNotNull", "max"],
+            }
         }
     return p
 
@@ -158,7 +165,10 @@ def platform_health() -> dict:
                 "timeseries",
                 "Gateway: rate-limited (429) and overloaded (503)",
                 [
-                    ("sum(rate(gateway_requests_rate_limited_total[1m]))", "rate limited"),
+                    (
+                        "sum(rate(gateway_requests_rate_limited_total[1m]))",
+                        "rate limited",
+                    ),
                     ("sum(rate(gateway_requests_overloaded_total[1m]))", "overloaded"),
                     ("sum(gateway_requests_in_flight)", "in flight (now)"),
                 ],
@@ -171,11 +181,14 @@ def platform_health() -> dict:
                 "CPU (cores)",
                 [
                     (
-                        'sum by (service) (process_cpu_usage{service=~"ingestion-gateway|analytics-service"}'
+                        'sum by (service) (process_cpu_usage{service=~"ingestion-gateway|analytics-service|alerting-service"}'
                         " * on (job, instance) system_cpu_count)",
                         "{{service}}",
                     ),
-                    ('rate(process_cpu_seconds_total{job="detection-service"}[1m])', "detection-service"),
+                    (
+                        'rate(process_cpu_seconds_total{job="detection-service"}[1m])',
+                        "detection-service",
+                    ),
                 ],
                 0,
                 20,
@@ -186,10 +199,13 @@ def platform_health() -> dict:
                 "Memory",
                 [
                     (
-                        'sum by (service) (jvm_memory_used_bytes{service=~"ingestion-gateway|analytics-service"})',
+                        'sum by (service) (jvm_memory_used_bytes{service=~"ingestion-gateway|analytics-service|alerting-service"})',
                         "{{service}} (JVM)",
                     ),
-                    ('process_resident_memory_bytes{job="detection-service"}', "detection-service (RSS)"),
+                    (
+                        'process_resident_memory_bytes{job="detection-service"}',
+                        "detection-service (RSS)",
+                    ),
                 ],
                 12,
                 20,
@@ -229,7 +245,12 @@ def pipeline() -> dict:
             panel(
                 "stat",
                 "Stored (analytics, new + duplicate)",
-                [("sum(analytics_rows_inserted_total) + sum(analytics_rows_duplicate_total)", "stored")],
+                [
+                    (
+                        "sum(analytics_rows_inserted_total) + sum(analytics_rows_duplicate_total)",
+                        "stored",
+                    )
+                ],
                 12,
                 0,
                 w=6,
@@ -249,7 +270,10 @@ def pipeline() -> dict:
                 defaults={
                     "thresholds": {
                         "mode": "absolute",
-                        "steps": [{"color": "green", "value": None}, {"color": "red", "value": 1}],
+                        "steps": [
+                            {"color": "green", "value": None},
+                            {"color": "red", "value": 1},
+                        ],
                     }
                 },
                 colorMode="background",
@@ -258,9 +282,18 @@ def pipeline() -> dict:
                 "timeseries",
                 "Throughput per stage",
                 [
-                    ("sum(rate(gateway_events_accepted_total[1m]))", "gateway accepted"),
-                    ("sum(rate(detection_events_scored_total[1m]))", "detection scored"),
-                    ("sum(rate(analytics_rows_inserted_total[1m]))", "analytics inserted"),
+                    (
+                        "sum(rate(gateway_events_accepted_total[1m]))",
+                        "gateway accepted",
+                    ),
+                    (
+                        "sum(rate(detection_events_scored_total[1m]))",
+                        "detection scored",
+                    ),
+                    (
+                        "sum(rate(analytics_rows_inserted_total[1m]))",
+                        "analytics inserted",
+                    ),
                 ],
                 0,
                 4,
@@ -269,7 +302,12 @@ def pipeline() -> dict:
             panel(
                 "timeseries",
                 "Rejected events by code",
-                [("sum by (code) (rate(gateway_events_rejected_total[1m]))", "{{code}}")],
+                [
+                    (
+                        "sum by (code) (rate(gateway_events_rejected_total[1m]))",
+                        "{{code}}",
+                    )
+                ],
                 12,
                 4,
                 unit="ops",
@@ -278,7 +316,10 @@ def pipeline() -> dict:
                 "timeseries",
                 "Consumer lag (records)",
                 [
-                    ("sum(detection_consumer_lag_records)", "detection (telemetry.raw.v1)"),
+                    (
+                        "sum(detection_consumer_lag_records)",
+                        "detection (telemetry.raw.v1)",
+                    ),
                     (
                         'sum(kafka_consumer_fetch_manager_records_lag{service="analytics-service"})',
                         "analytics-writer (telemetry.scored.v1)",
@@ -355,9 +396,144 @@ def pipeline() -> dict:
     )
 
 
+def alerting() -> dict:
+    """Alerting service (week 12, FR-ALR, spec 12.3): alerts raised, operator actions, outbox and notifications."""
+    return dashboard(
+        "alerting",
+        "Alerting",
+        "Alerts from anomaly episodes (FR-ALR-01..07): how they are raised, what operators do, and whether the "
+        "outbox and the webhook keep up. Source: alerting-service /metrics.",
+        [
+            panel(
+                "timeseries",
+                "Episode records applied, by outcome",
+                [
+                    (
+                        "sum by (outcome) (increase(alerting_episode_records_total[5m]))",
+                        "{{outcome}}",
+                    )
+                ],
+                0,
+                0,
+                description="raised / raised_suppressed = new alert; updated; ignored = repeat (idempotency); dead_lettered",
+            ),
+            panel(
+                "timeseries",
+                "Timeline entries, by type",
+                [
+                    (
+                        "sum by (type) (increase(alerting_timeline_entries_total[5m]))",
+                        "{{type}}",
+                    )
+                ],
+                12,
+                0,
+                description="every state change and operator command (audit trail, FR-ALR-02/03)",
+            ),
+            panel(
+                "timeseries",
+                "Alert raise delay (SLO-4: alert visible within 5 s)",
+                [
+                    (
+                        "histogram_quantile(0.95, sum by (le) (rate(alerting_raise_delay_seconds_bucket[5m])))",
+                        "p95",
+                    ),
+                    (
+                        "histogram_quantile(0.50, sum by (le) (rate(alerting_raise_delay_seconds_bucket[5m])))",
+                        "p50",
+                    ),
+                ],
+                0,
+                8,
+                w=8,
+                unit="s",
+                description="from detection publishing the opening record to the alert being stored",
+            ),
+            panel(
+                "timeseries",
+                "Outbox: pending rows and oldest age",
+                [
+                    (
+                        'max(alerting_outbox_pending{service="alerting-service"})',
+                        "pending rows",
+                    ),
+                    (
+                        'max(alerting_outbox_oldest_age_seconds{service="alerting-service"})',
+                        "oldest age (s)",
+                    ),
+                ],
+                8,
+                8,
+                w=8,
+                description="FR-ALR-05: rows wait here until Kafka has them; a growing age means Kafka is unreachable",
+            ),
+            panel(
+                "timeseries",
+                "Outbox publish delay (p95)",
+                [
+                    (
+                        "histogram_quantile(0.95, sum by (le) (rate(alerting_outbox_publish_delay_seconds_bucket[5m])))",
+                        "p95",
+                    )
+                ],
+                16,
+                8,
+                w=8,
+                unit="s",
+            ),
+            panel(
+                "timeseries",
+                "Webhook notifications, by outcome",
+                [
+                    (
+                        "sum by (outcome) (increase(alerting_notifications_total[5m]))",
+                        "{{outcome}}",
+                    )
+                ],
+                0,
+                16,
+                w=8,
+                description="FR-ALR-06: sent, failed (retried with backoff), gave_up (after 10 attempts)",
+            ),
+            panel(
+                "timeseries",
+                "Feedback labels, by label",
+                [
+                    (
+                        "sum by (label) (increase(alerting_feedback_labels_total[1h]))",
+                        "label {{label}}",
+                    )
+                ],
+                8,
+                16,
+                w=8,
+                description="operator overrides: 0 = false positive, 1 = confirmed (feedback.label.v1)",
+            ),
+            panel(
+                "stat",
+                "Open alert streams (SSE)",
+                [
+                    (
+                        'max(alerting_sse_connections{service="alerting-service"})',
+                        "connections",
+                    )
+                ],
+                16,
+                16,
+                w=8,
+                graphMode="none",
+            ),
+        ],
+    )
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
-    for name, board in (("platform-health", platform_health()), ("pipeline", pipeline())):
+    for name, board in (
+        ("platform-health", platform_health()),
+        ("pipeline", pipeline()),
+        ("alerting", alerting()),
+    ):
         (OUT / f"{name}.json").write_text(json.dumps(board, indent=2) + "\n", encoding="utf-8", newline="\n")
         print(f"wrote {OUT / name}.json ({len(board['panels'])} panels)")
 

@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
-DASHBOARDS = ("platform-health", "pipeline")
+DASHBOARDS = ("platform-health", "pipeline", "alerting")
 # panel titles whose queries may legitimately return nothing in a clean run
 MAY_BE_EMPTY = {"HTTP 5xx ratio"}
 
