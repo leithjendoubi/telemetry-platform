@@ -1,0 +1,152 @@
+{
+  "name": "telemetry-anomaly",
+  "version": "1.0.0-rc.1",
+  "status": "STAGED",
+  "featureSetVersion": "v1",
+  "featureNames": [
+    "cpu",
+    "mem_ratio",
+    "net_rx_log",
+    "net_tx_log",
+    "disk_read_log",
+    "disk_write_log",
+    "threads",
+    "rps_log",
+    "error_pct",
+    "p95_ms",
+    "gc_ms",
+    "net_total_log",
+    "cpu_mean_5m",
+    "cpu_std_5m",
+    "cpu_min_5m",
+    "cpu_max_5m",
+    "mem_ratio_mean_5m",
+    "mem_ratio_std_5m",
+    "mem_ratio_min_5m",
+    "mem_ratio_max_5m",
+    "threads_mean_5m",
+    "threads_std_5m",
+    "threads_min_5m",
+    "threads_max_5m",
+    "rps_log_mean_5m",
+    "rps_log_std_5m",
+    "rps_log_min_5m",
+    "rps_log_max_5m",
+    "error_pct_mean_5m",
+    "error_pct_std_5m",
+    "error_pct_min_5m",
+    "error_pct_max_5m",
+    "p95_ms_mean_5m",
+    "p95_ms_std_5m",
+    "p95_ms_min_5m",
+    "p95_ms_max_5m",
+    "gc_ms_mean_5m",
+    "gc_ms_std_5m",
+    "gc_ms_min_5m",
+    "gc_ms_max_5m",
+    "net_total_log_mean_5m",
+    "net_total_log_std_5m",
+    "net_total_log_min_5m",
+    "net_total_log_max_5m",
+    "cpu_slope_15m",
+    "mem_ratio_slope_15m",
+    "threads_slope_15m",
+    "error_pct_slope_15m",
+    "p95_ms_slope_15m",
+    "gc_ms_slope_15m",
+    "cpu_per_request",
+    "latency_per_cpu",
+    "threads_per_request",
+    "error_x_latency",
+    "cpu_baseline_z",
+    "rps_log_baseline_z",
+    "p95_ms_baseline_z",
+    "mem_ratio_baseline_z",
+    "cpu_diff",
+    "p95_ms_diff",
+    "threads_diff",
+    "mem_ratio_diff"
+  ],
+  "threshold": 0.05442176870748299,
+  "libraries": {
+    "scikit-learn": "1.10.0",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "joblib": "1.6.0",
+    "telemetry-features": "1.0.0"
+  },
+  "commit": {
+    "commit": "46eddeb5d7bef2010cd9b63936dc0bf43fcb1244",
+    "dirty": true
+  },
+  "estimator": "hist_gradient_boosting",
+  "params": {
+    "learning_rate": 0.03051362379613698,
+    "max_leaf_nodes": 17,
+    "min_samples_leaf": 267,
+    "l2_regularization": 0.10129197956845731,
+    "max_iter": 300
+  },
+  "datasetManifestSha256": "ccc678a71725e0718fe3353122419a19a77751c7ebea3ca42c4d9ae28d15d41a",
+  "seeds": [
+    42
+  ],
+  "validation": {
+    "event": {
+      "rows": 1645419,
+      "positives": 12487,
+      "prevalence": 0.007588948468444816,
+      "pr_auc": 0.9841058894616286,
+      "precision": 0.9067330558858502,
+      "recall": 0.9770961800272283,
+      "f1": 0.9406005473538142,
+      "fpr": 0.0007685561921745669,
+      "balanced_accuracy": 0.9881638119175269,
+      "mcc": 0.9407961678261954,
+      "accuracy": 0.9990634604316591,
+      "ece": 4.34868602742426e-05
+    },
+    "episode": {
+      "incidents": 138,
+      "detected": 138,
+      "incident_recall": 1.0,
+      "lead_time_median_s": 779.813,
+      "lead_time_p10_s": 306.13800000000003,
+      "episodes": 194,
+      "false_alerts": 56,
+      "instance_days": 293.692,
+      "false_alerts_per_100_instance_days": 19.067621642239757,
+      "recall_by_scenario": {
+        "S1": 1.0,
+        "S2": 1.0,
+        "S3": 1.0,
+        "S4": 1.0,
+        "S5": 1.0,
+        "S6": 1.0
+      },
+      "ci95": {
+        "incident_recall": [
+          1.0,
+          1.0
+        ],
+        "lead_time_median_s": [
+          662.863,
+          850.4555
+        ],
+        "lead_time_p10_s": [
+          243.79202000000004,
+          354.094945
+        ]
+      }
+    }
+  },
+  "serving": {
+    "p50_ms": 3.575949987862259,
+    "p99_ms": 7.9697870218660665,
+    "artefact_bytes": 753142.0
+  },
+  "files": {
+    "pipeline.joblib": "9a685277484b4171c308a333bc84091f8fb52808e6727af1f7080a1e16e73083",
+    "baseline_table.parquet": "6f76705fdf04236ff5e4ddf0835d98ae912ce63cb4b2557c880dd098528e83f9"
+  }
+}

@@ -3,6 +3,7 @@
     ml\\pipeline\\.venv\\Scripts\\python -m telemetry_ml validate  --dataset simulator\\data\\d1
     ml\\pipeline\\.venv\\Scripts\\python -m telemetry_ml baselines --dataset simulator\\data\\d1
     ml\\pipeline\\.venv\\Scripts\\python -m telemetry_ml eda       --dataset simulator\\data\\d1
+    ml\\pipeline\\.venv\\Scripts\\python -m telemetry_ml train     --version 1.0.0
 
 Reports go to ml/reports/ (committed); every run is logged in ml/tracking/runs.jsonl.
 """
@@ -127,6 +128,53 @@ def cmd_eda(args: argparse.Namespace) -> int:
     return 0
 
 
+def compact(report: dict[str, Any]) -> dict[str, Any]:
+    """Headline numbers per candidate for the run log."""
+    out = {}
+    for name, r in report["candidates"].items():
+        event, episode = r["val"]["event"], r["val"]["episode"]
+        out[name] = {
+            "pr_auc": event["pr_auc"],
+            "precision": event["precision"],
+            "recall": event["recall"],
+            "f1": event["f1"],
+            "incident_recall": episode["incident_recall"],
+            "false_alerts_per_100_instance_days": episode["false_alerts_per_100_instance_days"],
+            "lead_time_median_s": episode["lead_time_median_s"],
+            "threshold": r["threshold"]["value"],
+            "serving_p99_ms": r.get("serving", {}).get("p99_ms"),
+        }
+    return out
+
+
+def cmd_train(args: argparse.Namespace) -> int:
+    from .training import TrainConfig, train
+
+    dataset = Dataset(args.dataset)
+    config = TrainConfig(seed=args.seed, semver=args.version)
+    report = train(dataset, config)
+    out = args.out or REPORTS / "models" / f"train-val-seed{args.seed}.json"
+    write_json(out, report)
+    summary = compact(report)
+    log_run(
+        "train",
+        {
+            "what": "candidates on the validation day (spec 9.5)",
+            "manifest_sha256": dataset.manifest_sha256,
+            "seed": args.seed,
+            "winner": report["winner"],
+            "artefact": report.get("artefact"),
+            "leakage_ok": report["leakage"]["ok"],
+            "metrics": summary,
+            "report": rel(out),
+        },
+    )
+    print(
+        json.dumps({"winner": report["winner"], "leakage_ok": report["leakage"]["ok"], **summary}, indent=2)
+    )
+    return 0 if report["leakage"]["ok"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="telemetry_ml", description=__doc__.split("\n", 1)[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -134,11 +182,15 @@ def main(argv: list[str] | None = None) -> int:
         ("validate", cmd_validate, "data validation and label QA"),
         ("baselines", cmd_baselines, "B2 and B2t on the validation day"),
         ("eda", cmd_eda, "exploratory data analysis report"),
+        ("train", cmd_train, "train, calibrate and select a model; package it with --version"),
     ):
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--dataset", type=Path, default=REPO / "simulator" / "data" / "d1")
         p.add_argument("--out", type=Path)
         p.set_defaults(func=fn)
+        if name == "train":
+            p.add_argument("--seed", type=int, default=42)
+            p.add_argument("--version", help="semantic version to register the winner under")
     args = parser.parse_args(argv)
     return int(args.func(args))
 

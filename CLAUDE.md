@@ -60,21 +60,17 @@ Key spec sections: 6.5 technology stack, 8.1 ingest contract, 8.2 query API, 8.3
 
 ## Current status
 
-**Next session (written 2026-11-30, evening; start here).**
-- Week 6 (data foundation) is built and verified locally: see "Week 6 plan" below. Check the CI run of the week-6
-  commit first (`gh run list`), then write a week-7 plan section (spec 16.2: baseline B0 (SRI), JMeter plans,
-  reconciliation scripts, benchmark rehearsal, generate D1 with manifest).
-- Week 5 is built and verified locally: B1 (detection), B2, B3, B4, C. `smoke_test.py --clean --obs` = 68/68 on
-  Windows (reconciliation, metrics, traces, AT-02..04, all dashboard panels, one event in Tempo). README updated.
-- CI green for week 5: run 46454973816 (`4605116`), all 6 stages, CI smoke test `--obs` 68/68. Earlier red runs of
-  2026-11-30 were Maven Central HTTP 429 (the shared cache key held only the lint plugins) and a new libzstd1 CVE in
-  the python base image (patched). Now stage 1 alone saves the Maven cache (`maven-v2-<pom hash>`) after
-  `dependency:go-offline`, the other jobs restore it, and `.mvn/maven.config` retries 8 times.
-- Next: week 6 of spec 16.2 (data foundation: schema v1 + Flyway, batched idempotent writer, bulk loader, simulator v1
-  with 7 fault scenarios, confounders and ground truth). Write a week-6 plan section first, like the week-5 one.
-- Compose stack may still be running (profiles core + obs). Start: `$env:POSTGRES_PORT="5434"` (see machine note),
-  then `docker compose -f infra/compose/docker-compose.yml --profile core --profile obs --env-file .env up -d --wait`.
-  If the gateway answers 503 with `UNKNOWN_TOPIC_OR_PARTITION`, run `kafka-init`.
+**Next session (written 2026-12-17; start here).**
+- Weeks 1-10 of spec 16.2 are built; weeks 9-10 (feature set v1, candidate models, registry `1.0.0-rc.1`) are in
+  the section "Weeks 9-10" below. Check the CI run of the weeks 9-10 commit first (`gh run list`).
+- Next: week 11 of spec 16.2 (detection service v1: consumer with micro-batching, FastAPI `/v1/predict`, model loading
+  with manifest/hash/library verification, episode logic, `anomaly.episode.v1`, latency profiling; AT-05 first pass,
+  AT-06, AT-07). Write a week-11 plan section first. Score with one thread per worker (ADR-0018 point 6); the
+  detection image must install `ml/pipeline/requirements.lock` versions of scikit-learn/numpy/scipy/joblib.
+- Compose stack is stopped (volumes kept; 3 D1 days loaded). Start: `$env:POSTGRES_PORT="5434"` (see machine note),
+  then `docker compose -f infra/compose/docker-compose.yml --profile core --profile obs --env-file .env up -d --wait`
+  (with `obs`, also `$env:PROMETHEUS_PORT="9091"`). If the gateway answers 503 with `UNKNOWN_TOPIC_OR_PARTITION`,
+  run `kafka-init`.
 - Open questions for Leith: (1) the free NVD key for Dependency-Check (`gh secret set NVD_API_KEY`); without it CI
   skips the Java dependency scan. (2) For the supervisor: Spring Boot 4 / ADR-0006 exception expires 2026-12-31;
   dead-letter topic naming (bottom of this file).
@@ -373,6 +369,16 @@ Progress:
 - CI week 7 failed at stage 4 (new OS CVEs + Go stdlib in /usr/bin/pebble): images now run `apt-get upgrade` and
   delete pebble. Public datasets SMD and NAB: MIT (docs/datasets/public-datasets.md).
 - Thesis chapters are Leith's; Claude does not write them.
+
+## Weeks 9-10: feature set v1 and candidate models (done 2026-12-17, ADR-0018)
+- `telemetry_features.features`: 62 features, `compute` shared by `featurise_series` (training) and
+  `window_from_samples` + `stack` (serving); golden file `libs/telemetry-features/tests/golden-features-v1.json`.
+- `telemetry_ml train [--version X]`: featurise (all positives + 5 % negatives), Optuna in blocked CV, fit, isotonic
+  on the val day, threshold max recall at precision >= 0.90, ML-13 latency with ONE thread, select, leakage audit,
+  package to `ml/registry/telemetry-anomaly/<X>/` (binaries git-ignored, manifest committed). About 20 min; stop the
+  compose stack first (memory). Report `ml/reports/models/train-val-seed42.json`.
+- Val results: HGB selected (PR-AUC 0.984, F1 0.941, incident recall 100 %, lead 13 min, 8 ms p99), registered `1.0.0-rc.1`; LR 0.975 / 15.7 false alerts; RF 0.983 / 7.2 but 109 ms p99; IF 0.48. **ML-09 (false alerts <= 1.0 / 100 instance-days) is far off (7-19)**: the
+  target of the week-13 improvement cycle. Test set not scored yet (0 of 3 scorings used).
 
 ## Stage 2 plan: walking skeleton (spec 16.2, week 4)
 Goal (gate G1): **simulator -> gateway -> Kafka -> pass-through stub -> analytics writer ->
