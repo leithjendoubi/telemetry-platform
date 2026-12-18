@@ -53,9 +53,10 @@ DB = "telemetry-timescaledb"
 KAFKA_BIN = "/opt/kafka/bin"
 GATEWAY = "http://localhost:8081"
 ANALYTICS = "http://localhost:8082"
+ANALYTICS_B1 = "http://localhost:8087"  # baseline B1, profile bench (week 14)
 DETECTION = "http://localhost:8084"
 ALERTING = "http://localhost:8086"
-MODEL_VERSION = "1.0.0-rc.1"  # the registered model compose serves (DETECTION_MODEL_VERSION)
+MODEL_VERSION = "1.0.0-rc.2"  # the registered model compose serves (DETECTION_MODEL_VERSION)
 # AT-05: a slow downstream on one instance, 15 virtual minutes into the run (the model needs 15 minutes of
 # history first, ADR-0019), with a 12-minute ramp: the failure is at minute 27 of the 40-minute run
 AT05_INSTANCE = "checkout-api-07"
@@ -340,6 +341,32 @@ def smoke(args: argparse.Namespace, sink) -> int:
     c.true("api points in time order", times == sorted(times) and len(times) > 0)
     c.equal("api truncated", False, series["truncated"])
 
+    # 5b. query API v1 (week 14): fleet overview, and a service series from the continuous aggregates
+    fleet = http_json(f"{ANALYTICS}/api/v1/analytics/services")
+    recent = (
+        "SELECT count(DISTINCT service_name) FROM telemetry_event "
+        "WHERE event_time > now() - interval '5 minutes'"
+    )
+    c.equal("api fleet overview: services of the last 5 min", int(sql(recent)), len(fleet["services"]))
+    service = sql(f"SELECT service_name FROM telemetry_event WHERE instance_id = '{instance}' LIMIT 1")  # noqa: S608
+    in_window = (
+        f"SELECT count(*) FROM telemetry_event WHERE service_name = '{service}' "  # noqa: S608
+        f"AND event_time >= date_trunc('minute', timestamptz '{window_from}') AND event_time < '{window_to}'"
+    )
+    # late deliveries reach the aggregate at the next refresh-policy run (every minute): retry for 2 minutes
+    deadline, samples, expected = time.monotonic() + 120, -1, 0
+    while time.monotonic() < deadline:
+        expected = int(sql(in_window))
+        svc = http_json(
+            f"{ANALYTICS}/api/v1/analytics/services/{service}/series"
+            f"?metric=cpuUsagePercent&from={window_from}&to={window_to}&granularity=1m"
+        )
+        samples = sum(p["samples"] for p in svc["points"])
+        if samples == expected:
+            break
+        time.sleep(10)
+    c.equal(f"api service series of {service}: samples = rows", expected, samples)
+
     # 6. health of the services
     c.equal("gateway /health/ready", "UP", http_json(f"{GATEWAY}/health/ready")["status"])
     c.equal("analytics /health/ready", "UP", http_json(f"{ANALYTICS}/health/ready")["status"])
@@ -349,7 +376,10 @@ def smoke(args: argparse.Namespace, sink) -> int:
     c.equal("alerting container health", "healthy", container_health("telemetry-alerting-service"))
     model = http_json(f"{DETECTION}/v1/model")
     c.equal("detection /v1/model version (FR-DET-06)", MODEL_VERSION, model["version"])
-    c.equal("detection /v1/model files verified", 2, len(model["files"]))
+    registered = ROOT / "ml" / "registry" / "telemetry-anomaly" / MODEL_VERSION / "manifest.json"
+    manifest = json.loads(registered.read_text(encoding="utf-8"))
+    c.equal("detection /v1/model files verified (all of the manifest)", manifest["files"], model["files"])
+    c.equal("detection /v1/model episode policy (week 13)", manifest["episodePolicy"], model["episodePolicy"])
 
     # 7. metrics (FR-ING-09): the gateway counted exactly what it accepted, in the real container
     c.equal(
@@ -476,6 +506,11 @@ def bulk_checks(c: Checks, env: dict[str, str]) -> None:
         rows = manifest["totals"]["rows"]
         first = bulk_load.load(dataset, bulk_load.default_dsn(), log=log)
         again = bulk_load.load(dataset, bulk_load.default_dsn(), log=log)
+        # baseline B1 (spec 13.3, week 14): its service creates the schema of analytics_b1_db (Flyway db/b1)
+        log("starting analytics-b1 (profile bench)")
+        run([*COMPOSE, "--profile", "bench", "up", "-d", "--wait", "analytics-b1"], timeout=300)
+        b1 = bulk_load.load(dataset, bulk_load.default_dsn("b1"), log=log)
+    c.equal("bulk load B1 database: same rows (spec 13.3)", rows, b1.rows_in_table)
     log(f"bulk load: {first.rows_per_second:,.0f} rows/s")
     c.equal("bulk load: rows inserted", rows, first.inserted)
     c.equal("bulk load: rows in table", rows, first.rows_in_table)
@@ -485,6 +520,11 @@ def bulk_checks(c: Checks, env: dict[str, str]) -> None:
     window = f"bucket >= '{start}' AND bucket < '{end}'"
     hourly = f"SELECT coalesce(sum(samples), 0) FROM cagg_service_1h WHERE {window}"  # noqa: S608
     c.equal("bulk load: 1-hour aggregate = rows (hierarchy refreshed)", rows, int(sql(hourly)))
+    # same answer from both query paths over the bulk-loaded days (Q5 shape: anomalies per hour, whole fleet)
+    q5 = f"/api/v1/analytics/anomalies?from={start}T00:00:00Z&to={end}T00:00:00Z&bucket=1h"
+    optimised, naive = http_json(ANALYTICS + q5)["counts"], http_json(ANALYTICS_B1 + q5)["counts"]
+    c.equal("query API: B1 and optimised give the same Q5 answer", optimised, naive)
+    c.equal("query API: Q5 samples = bulk rows", rows, sum(b["samples"] for b in optimised))
 
 
 if __name__ == "__main__":

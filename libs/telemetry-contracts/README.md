@@ -14,7 +14,7 @@ It contains data shapes only, never business logic.
 | `examples/scored-event.json` | Example record of `telemetry.scored.v1` (pass-through stub values). Must always validate. |
 | `schemas/telemetry-rejected-event.1.0.json` | Value of one Kafka record on `telemetry.rejected.v1` (spec 8.3, FR-ING-07): one rejected event with its reason code. |
 | `examples/rejected-event.json` | Example record of `telemetry.rejected.v1`. Must always validate. |
-| `openapi/analytics-api.yaml` | OpenAPI 3.1 of the analytics query API (spec 8.2). Stage 2: one endpoint, the series of one instance. |
+| `openapi/analytics-api.yaml` | OpenAPI 3.1 of the analytics query API (spec 8.2), 1.0.0 (week 14): summary, fleet overview, service and instance series with automatic granularity, anomaly feed and counts, top-N; Q1-Q7 mapping of spec 13.2 in its description. |
 | `schemas/ground-truth-incident.1.0.json` | One line of the simulator's `incidents.jsonl` (FR-SIM-04, spec 9.1-9.2), read by the evaluation harness. |
 | `examples/ground-truth-incident.json` | Example incident (an S7 cascade over two services). Must always validate. |
 | `schemas/anomaly-episode.1.0.json` | Value of one Kafka record on `anomaly.episode.v1` (spec 8.3, FR-DET-04): an episode OPENED, UPDATED or CLOSED. |

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from conftest import REGISTERED, REGISTRY, build_registry
+from telemetry_features.episodes import SPEC_POLICY, EpisodePolicy
 from telemetry_features.features import FEATURE_NAMES
 
 from detection_service.registry import ModelRefused, load_verified
@@ -39,6 +40,16 @@ def test_verified_model_loads_and_describes_itself(tmp_path):
     assert info["status"] == "VERIFIED" and info["loadedAt"] == "2026-12-17T12:00:00.005Z"
     assert set(info["files"]) == {"pipeline.joblib", "baseline_table.parquet"}
     assert info["libraries"]["scikit-learn"]
+
+
+def test_episode_policy_comes_from_the_manifest(tmp_path):
+    """Week 13: the policy is chosen with the threshold and stored in the manifest; older models have none."""
+    folder = build_registry(tmp_path)
+    assert load(tmp_path).episode_policy == SPEC_POLICY
+    edit_manifest(folder, episodePolicy={"openK": 10, "openN": 12, "closeN": 8})
+    model = load(tmp_path)
+    assert model.episode_policy == EpisodePolicy(10, 12, 8)
+    assert model.info()["episodePolicy"] == {"openK": 10, "openN": 12, "closeN": 8}
 
 
 def test_staged_model_needs_explicit_permission(tmp_path):
@@ -75,6 +86,9 @@ def test_changed_baseline_table_is_refused(tmp_path):
         ({"threshold": 1.5}, "not a probability"),
         ({"files": {"pipeline.joblib": "0" * 64}}, "does not list baseline_table.parquet"),
         ({"status": "RETIRED"}, "not servable"),
+        ({"episodePolicy": {"openK": 6, "openN": 5, "closeN": 8}}, "invalid episode policy"),
+        ({"episodePolicy": {"openK": 3, "openN": 5}}, "must have exactly"),
+        ({"episodePolicy": {"openK": 3.5, "openN": 5, "closeN": 8}}, "must hold integers"),
     ],
 )
 def test_manifest_mismatches_are_refused(tmp_path, changes, reason):
@@ -139,6 +153,6 @@ def test_bm07_benchmark_runs_on_the_registered_model(capsys, monkeypatch):
     # consistency with the exit code is checked here; BM-07 itself runs in the image with --cpus 2
     assert code == (0 if result["passed"] else 1)
     assert result["passed"] == (result["lat_model_ms"]["p99"] <= result["target_p99_ms"])
-    assert result["batch_rows"] == 8 and result["model"] == "telemetry-anomaly/1.0.0-rc.1"
+    assert result["batch_rows"] == 8 and result["model"] == "telemetry-anomaly/1.0.0-rc.2"
     assert 0 < result["lat_model_ms"]["p50"] <= result["lat_model_ms"]["p99"]
     assert result["scorer_micro_batch_ms"]["p99"] >= result["lat_model_ms"]["p50"]

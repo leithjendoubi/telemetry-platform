@@ -24,20 +24,37 @@ rows arrive once the database is back (spec 6.8). A stats line is logged every 1
 `event_time` with 1-day chunks, primary key `(instance_id, event_time, event_id)`, the two indexes. Compression,
 retention and continuous aggregates come in week 6 as `V2`, `V3`, ... (never edit `V1` once applied).
 
-**Query (spec 8.2, contract in `libs/telemetry-contracts/openapi/analytics-api.yaml`):**
+**Query API v1 (week 14; spec 8.2, contract `libs/telemetry-contracts/openapi/analytics-api.yaml` 1.0.0):**
 
-```
-GET /api/v1/analytics/instances/{instanceId}/series?metric=cpuUsagePercent&from=2026-10-14T12:50:00Z&to=2026-10-14T14:30:00Z
-```
+| Endpoint | What it answers | Workload query (spec 13.2) |
+|----------|-----------------|----------------------------|
+| `GET /api/v1/analytics/summary?window=5m` | events/min, anomaly rate, services, instances, active model | |
+| `GET /api/v1/analytics/services` | latest health per service over the last 5 min (OK, DEGRADED, ANOMALOUS, STALE) | Q1 |
+| `GET /api/v1/analytics/services/{service}/series?metric=&from=&to=&granularity=auto&maxPoints=` | service series from the continuous aggregates | Q2, Q3, Q7 |
+| `GET /api/v1/analytics/instances/{instanceId}/series?metric=&from=&to=` | instance series with anomaly scores; raw, or 1-min aggregates for long windows | Q4 |
+| `GET /api/v1/analytics/anomalies?from=&to=&service=&cursor=` (or `&bucket=1h`) | anomaly feed, newest first (or counts per bucket) | Q5 |
+| `GET /api/v1/analytics/top?metric=httpLatencyP95Ms&n=10&window=24h` | top-N instances by maximum | Q6 |
 
-Returns the raw points of [from, to) in time order with their anomaly score, at most 2,000 (`truncated: true` if
-more exist), window at most 7 days. Errors are RFC 9457 problem details: 400 for bad input, 503 when the database is
-down. Instance names are `<service>-01` to `<service>-10`.
+- **Automatic granularity:** the finest source whose number of points fits `maxPoints` (at most 2,000): raw 15-s
+  samples (instance series only), then 1 min, 5 min, 1 h. The response says which one it used.
+- Windows at most 31 days; lists use opaque cursors (`nextCursor`); errors are RFC 9457 problem details (400 bad
+  input, 503 database down).
+- **Cache and ETag (FR-ANA-06):** answers are cached 5 s (window ending in the last minute) or 30 s; every response
+  has a strong `ETag`, and `If-None-Match` gets `304`.
+- **Two query modes** on the same API (spec 13.3): `ANALYTICS_QUERY_MODE=optimised` (default) or `naive` = baseline
+  **B1** (on-the-fly `time_bucket` over the raw table, no cache). B1 runs against its own database
+  `analytics_b1_db`, built by `db/b1` (plain table, primary key only). On a volume created before week 14, create it
+  once by hand:
+  ```powershell
+  docker exec telemetry-timescaledb psql -U postgres -c "CREATE DATABASE analytics_b1_db OWNER analytics" -c "REVOKE ALL ON DATABASE analytics_b1_db FROM PUBLIC"
+  docker exec telemetry-timescaledb psql -U postgres -d analytics_b1_db -c "CREATE EXTENSION IF NOT EXISTS timescaledb"
+  ```
+- `ANALYTICS_CLOCK_FIXED=2026-12-16T12:00:00Z` pins "now" for benchmark runs on the (historical) dataset D1.
 
-Probes: `/health/live`, `/health/ready` (ready includes the database).
+Probes: `/health/live`, `/health/ready` (ready includes the database). Metrics at `/metrics`, including
+`analytics_query_seconds{query,mode}` per named query.
 
-**Not yet:** automatic granularity, cursor pagination, the other endpoints of spec 8.2 (week 14), JWT security
-(Keycloak), SSE live channel, bulk loader, caching, Prometheus metrics.
+**Not yet:** JWT security (Keycloak, week 15), the SSE live channel `/stream/live` (week 16).
 
 ## Build, test, run (PowerShell)
 

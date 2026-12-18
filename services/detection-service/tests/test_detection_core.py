@@ -310,3 +310,21 @@ def test_micro_batch_waits_at_most_20_ms_for_more_records(model):
     assert len(messages) == 4
     assert took < 0.15, f"micro-batch held {took * 1000:.0f} ms"
     assert consumed_at[3][0] - consumed_at[0][0] >= 0.008, "t_cons of the late record is when it arrived"
+
+
+def test_service_uses_the_episode_policy_of_its_model(model):
+    """Week 13: the policy travels with the model (manifest episodePolicy), not a service default."""
+    import dataclasses
+
+    from telemetry_features.episodes import EpisodePolicy
+
+    from detection_service.config import Settings
+    from detection_service.service import DetectionService
+
+    strict = dataclasses.replace(model, episode_policy=EpisodePolicy(10, 12, 8))
+    service = DetectionService(Settings(bootstrap_servers="localhost:1"), strict)
+    try:
+        service.consumer.close()
+        assert service.episodes.policy == EpisodePolicy(10, 12, 8)
+    finally:
+        service.producer.flush(0)

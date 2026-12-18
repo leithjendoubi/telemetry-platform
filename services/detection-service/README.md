@@ -66,7 +66,7 @@ Traces (ADR-0013): one CONSUMER span per record, child of its `traceparent`, sta
 | `DETECTION_INPUT_TOPIC` / `_OUTPUT_TOPIC` / `_DLQ_TOPIC` / `_EPISODE_TOPIC` | `telemetry.raw.v1` / `telemetry.scored.v1` / `telemetry.raw.v1.dlq` / `anomaly.episode.v1` |
 | `DETECTION_MAX_BATCH` / `DETECTION_BATCH_WAIT_S` | `64` / `0.02` |
 | `DETECTION_REGISTRY_DIR` | the repository's `ml/registry` (`/app/registry` in the image) |
-| `DETECTION_MODEL_NAME` / `DETECTION_MODEL_VERSION` | `telemetry-anomaly` / `1.0.0-rc.1` |
+| `DETECTION_MODEL_NAME` / `DETECTION_MODEL_VERSION` | `telemetry-anomaly` / `1.0.0-rc.2` |
 | `DETECTION_ALLOW_STAGED` | `false` |
 | `DETECTION_EPISODE_MIN_HISTORY` | `59` (samples before a prediction for it to count in the episode policy) |
 | `DETECTION_MAX_INSTANCES` | `10000` |

@@ -48,19 +48,22 @@ class LatencyReport:
         return self.error_5xx_ratio <= max_5xx
 
 
-def read_samples(path: Path) -> tuple[np.ndarray, np.ndarray, list[str]]:
-    """(start timestamps in ms, elapsed ms, response codes) of every sample, in file order."""
+def read_samples(path: Path, label: str | None = None) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """(start timestamps in ms, elapsed ms, response codes) of every sample (or of the samples of one sampler
+    `label`, e.g. Q3 of the query workload), in file order."""
     starts, elapsed, codes = [], [], []
     with open(path, newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
+            if label is not None and row["label"] != label:
+                continue
             starts.append(int(row["timeStamp"]))
             elapsed.append(int(row["elapsed"]))
             codes.append(row["responseCode"])
     return np.array(starts, dtype=np.int64), np.array(elapsed, dtype=np.int64), codes
 
 
-def report(path: Path, warmup_s: float) -> LatencyReport:
-    starts, elapsed, codes = read_samples(path)
+def report(path: Path, warmup_s: float, label: str | None = None) -> LatencyReport:
+    starts, elapsed, codes = read_samples(path, label)
     if len(starts) == 0:
         return LatencyReport(0, 0, warmup_s, 0.0, 0.0, 0)
     begin = int(starts.min())

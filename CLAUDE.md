@@ -60,12 +60,17 @@ Key spec sections: 6.5 technology stack, 8.1 ingest contract, 8.2 query API, 8.3
 
 ## Current status
 
-**Next session (written 2026-12-17; start here).**
-- Weeks 1-12 of spec 16.2 are built; week 12 (alerting service) is in "Week 12 plan" below (ADR-0020). Check the
-  CI run of the week-12 commit first (`gh run list`).
-- Next: week 13 of spec 16.2 (model improvement cycle and the model gate: ML-09 false alerts are 7-19 per 100
-  instance-days vs 1.0; test set not scored yet, 0 of 3 scorings used; a VERIFIED model ends `DETECTION_ALLOW_STAGED`). Read spec 16.2
-  row 13 and 9.9 first and write a week-13 plan section. `feedback.label.v1` now exists for the retraining loop.
+**Next session (written 2026-12-18; start here).**
+- Weeks 1-13 of spec 16.2 are built and week 14 is half done (commit "weeks 13-14"). Check its CI run first
+  (`gh run list`); the local smoke test ran without `--obs` (memory), so CI is the first full `--obs` run of it.
+- Week 13: gate passed on the single test scoring (1 of 3 used; ADR-0021). rc.2 stays STAGED: VERIFIED needs the
+  supervisor's sign-off, then `DETECTION_ALLOW_STAGED` can go. D2 public datasets wait for Leith's OK to download.
+- Next: finish week 14 (step Q6 in "Week 14 plan": load 8 D1 days into analytics_db AND analytics_b1_db, run
+  `run_queries.py explain` and `load` for both targets with `ANALYTICS_CLOCK_FIXED`, `compare`; fill ADR-0022), then
+  week 15 (Angular dashboard + Keycloak). Disk: ~23 GB free; memory: the full stack + obs nearly fills 16 GB.
+- **Memory rule (2026-12-18):** the session kills background jobs when Windows runs low. Never run the ML gate or
+  training with Docker up; run the smoke test without other heavy jobs; `wsl --shutdown` (restart Docker after)
+  releases the WSL VM's memory when `docker compose down` does not.
 - Compose stack: running or stopped, volumes hold only smoke-test and benchmark data (the 3 D1 days were deleted by
   the week-11 and week-12 smoke tests). Start: `$env:POSTGRES_PORT="5434"` (see machine note), then
   `docker compose -f infra/compose/docker-compose.yml --profile core --profile obs --env-file .env up -d --wait`
@@ -485,6 +490,92 @@ Progress (all 2026-12-17; ADR-0020):
   webhook sink on port 18086). Smoke `--clean --obs` now 40 virtual minutes: **113/113** first run. AT-05: episode
   opened 555 s before t_failure, alert stored 0.010 s after detection; 26 alerts = 26 episodes (more than week 11's
   3 because 25 minutes run on full windows instead of 15: the ML-09 false-alert problem, week 13).
+
+## Week 13 plan: ML gate (spec 16.2 row 13, 9.3-9.9; written 2026-12-17, Claude's recommendations)
+Key outputs: **registered model; evaluation report; model card; gap analysis if needed** (gate G3). Spec: single
+evaluation of the release candidate on the test set; unseen-service, LOFTO and public-dataset experiments.
+Diagnosis (validation day, rc.1, seen services): the 56 false alerts are short (9-46 samples) and mostly low
+probability (peak < 0.3); the model ranks well (PR-AUC 0.984). They come from the decision logic: the spec 9.5
+threshold rule (max recall at precision >= 0.90) puts the threshold at 0.054, on the noisy edge, and the default
+episode rule (3 of 5) opens on that noise. Grid on validation (threshold kept): 3/5 -> 19.1 false alerts per 100
+instance-days; 5/5 -> 2.0; 10/12 -> 0.34; incident recall stays 100 %, lead median 13.0 -> 11.2 min, p10 5.1 -> 3.1.
+Decisions:
+- **Tune the episode policy, keep the spec's threshold rule.** Spec 7.3 says the policy's parameters are
+  configurable; spec 9.5 fixes the threshold rule, so the threshold stays. The policy is chosen on the validation
+  day like the threshold (fit scope of spec 9.3), by a fixed rule written down BEFORE the test scoring: among
+  candidate (k of n) policies, the least strict with val false alerts <= 0.5 per 100 instance-days (half of ML-09),
+  incident recall >= 0.95 and lead p10 >= 2 min. Disclosed as in-sample on validation.
+- **The policy belongs to the model**: manifest field `episodePolicy` {openK, openN, closeN}; detection reads it
+  (default: spec 7.3) and `GET /v1/model` shows it. Contracts first (detection-api.yaml).
+- **Release candidate `1.0.0-rc.2`** = `telemetry_ml train --version 1.0.0-rc.2` with seed 42; its
+  `pipeline.joblib` must equal rc.1's byte for byte (reproducibility, D-08), plus the selected policy.
+- **Five seeds** (spec 9.6) on validation only: positives + a 25 % negative superset featurised once, each seed
+  samples 5 % and fits with the rc's parameters.
+- **Gate = one test scoring** (logged as 1 of 3, everything below in the same run, nothing tuned afterwards):
+  ML-01..10, 12, 13 on the test days for seen services; ML-11 on the 5 unseen services; B2 on the same rows
+  (ML-10 with paired Wilcoxon over incidents); LOFTO (7 folds: train without the scenario, calibrate and threshold on
+  validation without it, evaluate on test rows of that scenario plus normal rows); 1,000 bootstrap CIs.
+  Output: `ml/reports/gate/gate-1.0.0-rc.2.json`, `evaluation_report.html` and `model_card.md` in the artefact.
+- **Status stays STAGED** until the supervisor signs off (spec 9.9 "Verify: ... supervisor sign-off"): the gate
+  result is recorded, `VERIFIED` is not set in his name. `DETECTION_ALLOW_STAGED` stays until then.
+- **D2 public datasets (SMD, NAB)**: downloading needs Leith's OK (file names, source, size); experiment after.
+Steps: G1 contract + policy selection in the pipeline; G2 detection reads the policy; G3 rc.2 + reproducibility +
+seeds; G4 gate command and the test scoring; G5 serve rc.2, smoke test, ADR-0021, docs, commit.
+
+Progress:
+- G1-G2 done 2026-12-17: `telemetry_ml.policies` (candidates 3/5 .. 12/15, rule of the decision above), manifest
+  `episodePolicy`, detection-api.yaml 1.2.0, detection reads the policy (default spec 7.3).
+- First rc.2 training (2026-12-17 evening) was spoiled by Windows power throttling (HGB p99 56 ms > budget, LR
+  selected): report kept as `train-val-seed42-rc2-throttled.json`, folder deleted. Fix: `telemetry_ml.host` opts
+  the process out of EcoQoS; `serving_cost` keeps the quietest of 5 rounds. Never run tests next to training.
+- G4 code done: `telemetry_ml.gate`, `seeds`, `documents` (model card + evaluation HTML); 43 pytest tests.
+- G3 done 2026-12-18: rc.2 trained (HGB, threshold 0.0544, policy **10 of 12**, val 0.34 false alerts / 100
+  inst-days, recall 100 %, p99 8.1 ms); `pipeline.joblib` SHA-256 = rc.1's (reproducible). Seeds 42-46
+  (`ml/reports/models/seeds-1.0.0-rc.2.json`): PR-AUC 0.984-0.985, FA 0.34 for all five, policies 6/8..10/12.
+- G4 gate: first attempt 2026-12-18 ~12:46 was KILLED for low memory (Docker Desktop + Leith's other compose
+  project + gate 4 GB) before it printed or wrote any result: no test number seen, not logged as a scoring;
+  disclosed in ADR-0021. Rerun with Docker Desktop shut down. Lesson: never run the gate with Docker up.
+- rc.2 is the compose / config default (`DETECTION_MODEL_VERSION`); detection tests stay pinned to rc.1.
+- G4 done 2026-12-18 (run `20261218T121202Z-gate-f78b90`, scoring 1 of 3): **11/11 must, 2/2 should met**; 437/437
+  incidents, 0 false alerts (~750 inst-days; bootstrap [0,0] is degenerate, rule-of-three bound 0.4 in ADR-0021),
+  lead median 9.9 min, unseen F1 0.942, LOFTO mean 0.83 (S1 0.70). Model card + evaluation report in the artefact.
+  The rc.2 training overwrote `train-val-seed42.json` (now rc.2's, as runs.jsonl names it); rc.1's copy restored
+  as `train-val-seed42-rc1.json`.
+- G5 done except D2: smoke test (no obs) 85/86 + the corrected check passes; ADR-0021; README.
+
+## Week 14 plan: analytics optimisation and query API v1 (spec 16.2 row 14; written 2026-12-18, Claude's recommendations)
+Key outputs: **Query API v1; B1 versus optimised numbers.** Covers FR-ANA-03, 06 (S), 07; spec 8.2 analytics rows
+(except `/stream/live`, FR-ANA-04, which comes with the dashboard's SSE in week 16), 13.2 Q1-Q7, 13.3 B1, BM-12..14
+(rehearsal on the dev machine, disclosed like week 7).
+Decisions:
+- **Contract first**: `analytics-api.yaml` 1.0.0 with `/summary`, `/services`, `/services/{service}/series`,
+  `/instances/{id}/series`, `/anomalies` (cursor), `/top`; RFC 9457 problems; still no JWT (week 15).
+- **Automatic granularity**: the coarsest-needed source among raw (15 s), `cagg_*_1m`, `_5m`, `_1h` such that the
+  window has at most `maxPoints` (default and hard limit 2,000) buckets; the response states the granularity used.
+- **Q1-Q7 are named SQL statements** in one class per mode: `OptimisedQueries` (aggregates, indexes) and
+  `NaiveQueries` (B1: `time_bucket` on `telemetry_event` only). The mode is a property
+  (`analytics.query.mode=optimised|naive`), same REST API (spec 13.3).
+- **B1 data**: its own database `analytics_b1_db` (table + primary key only, no secondary indexes, no compression,
+  no aggregates, no cache), loaded with the same rows by `bulk_load.py --target b1`. Same server and limits.
+- **Cache** (FR-ANA-06): Caffeine, TTL 5 s for windows that end in the last minute, 30 s for older windows
+  (spec: 5-30 s); strong ETag = hash of the response body, `If-None-Match` -> 304. Off in naive mode.
+- **Evidence** (FR-ANA-07): `bench/scripts/explain_queries.py` runs EXPLAIN (ANALYZE, BUFFERS) of Q1-Q7 in both
+  modes and stores the plans under `bench/results/explain/`; JMeter plan `lq.jmx` (20 users, Q1-Q7 mix) and
+  `latency_report.py` give BM-13/14.
+- **Data**: D1 days reloaded with `bulk_load.py` (8 days = about 15.8M rows for "15M+"); disk had 23 GB free on
+  2026-12-18, so load and measure one database at a time if space runs short.
+Steps: Q1 contract; Q2 query layer + granularity + endpoints + tests; Q3 cache/ETag; Q4 B1 database + loader target;
+Q5 explain script + LQ plan; Q6 rehearsal, ADR-0022, docs, CI.
+
+Progress (2026-12-18):
+- Q1-Q5 done, not yet committed: contract 1.0.0 (+4 contract tests); package `query`: `Granularity`,
+  `AggregateMetric`, `Queries` / `JdbcQueries` / `OptimisedQueries` / `NaiveQueries`, `CachingQueries`,
+  `QueryConfig` (mode, fixed clock, ETag filter), `QueryController` (SeriesController/Repository removed); `db/b1`
+  migration; init-db creates `analytics_b1_db`; compose `analytics-b1` (profile bench, :8087);
+  `ANALYTICS_DB_NAME`; `bulk_load.py --target b1`; `query-workload.jmx` + `run_queries.py load|compare|explain`;
+  smoke test checks the fleet overview, a service series and the B1 load. Analytics 21 unit + 17 IT green; planted
+  bug caught (naive end bound not rounded up -> modes differ). bench tests 14. ADR-0022 written (results open).
+- Open: Q6 rehearsal (load 8 D1 days into both databases, `run_queries.py explain` both targets, LQ runs, compare).
 
 ## Stage 2 plan: walking skeleton (spec 16.2, week 4)
 Goal (gate G1): **simulator -> gateway -> Kafka -> pass-through stub -> analytics writer ->

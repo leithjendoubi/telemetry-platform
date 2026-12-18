@@ -14,6 +14,7 @@ from telemetry_ml.cli import main
 from telemetry_ml.data import Dataset, SplitPlan
 from telemetry_ml.featurise import COLUMNS, featurise_frame, fit_baseline
 from telemetry_ml.leakage import check_truth_not_in_features, single_feature_auc
+from telemetry_ml.policies import CANDIDATES
 from telemetry_ml.registry import package, sha256
 from telemetry_ml.training import TrainConfig, train
 
@@ -151,6 +152,9 @@ def test_train_end_to_end(trained: tuple[dict, Path]) -> None:
     manifest = json.loads((registry / "telemetry-anomaly" / "0.0.1" / "manifest.json").read_text("utf-8"))
     assert manifest["estimator"] == report["winner"]
     assert manifest["threshold"] == report["candidates"][report["winner"]]["threshold"]["value"]
+    chosen = report["candidates"][report["winner"]]["episode_policy"]
+    assert manifest["episodePolicy"] == {k: chosen[k] for k in ("openK", "openN", "closeN")}
+    assert len(chosen["trace"]) == len(CANDIDATES)
 
 
 def test_unseen_services_never_trained_on(trained: tuple[dict, Path]) -> None:
@@ -181,3 +185,37 @@ def test_contract_names_map_like_the_simulator():
     from telemetry_features.features import CONTRACT_METRICS
 
     assert CONTRACT_METRICS == METRICS
+
+
+class ConstantModel:
+    def predict_proba(self, rows):
+        return np.zeros((len(rows), 2))
+
+
+def test_serving_cost_uses_the_quietest_round() -> None:
+    """Week 13: a busy machine slowed one training run's measurement 7-fold and changed the selected model;
+    the cost is the quietest of several rounds (the model's own cost, not the neighbours')."""
+
+    durations = iter([0.050] * 10 + [0.005] * 10 + [0.040] * 10)  # seconds per call: busy, quiet, busy
+    clock = {"now": 0.0, "start": True}
+
+    def timer() -> float:
+        if not clock["start"]:
+            clock["now"] += next(durations)
+        clock["start"] = not clock["start"]
+        return clock["now"]
+
+    cost = models.serving_cost(
+        ConstantModel(), np.zeros((64, 3), np.float32), repeats=10, rounds=3, timer=timer
+    )
+    assert cost["p99_ms"] == pytest.approx(5.0)
+    assert cost["round_p99_ms"] == pytest.approx([50.0, 5.0, 40.0])
+    assert models.within_budget(cost)
+
+
+def test_power_throttling_opt_out_on_windows() -> None:
+    import sys
+
+    from telemetry_ml.host import disable_power_throttling
+
+    assert disable_power_throttling() is (True if sys.platform == "win32" else None)

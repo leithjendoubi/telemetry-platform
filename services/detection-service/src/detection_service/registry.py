@@ -26,6 +26,7 @@ from typing import Any
 
 import joblib
 import pyarrow.parquet as pq
+from telemetry_features.episodes import SPEC_POLICY, EpisodePolicy
 from telemetry_features.features import FEATURE_NAMES, FEATURE_SET_VERSION, BaselineTable
 
 PIPELINE_FILE = "pipeline.joblib"
@@ -50,6 +51,7 @@ class LoadedModel:
     status: str
     feature_set_version: str
     threshold: float
+    episode_policy: EpisodePolicy  # spec 7.3, chosen with the threshold (manifest episodePolicy, week 13)
     libraries: dict[str, str]
     files: dict[str, str]
     loaded_at: str
@@ -64,10 +66,31 @@ class LoadedModel:
             "status": self.status,
             "featureSetVersion": self.feature_set_version,
             "threshold": self.threshold,
+            "episodePolicy": {
+                "openK": self.episode_policy.open_k,
+                "openN": self.episode_policy.open_n,
+                "closeN": self.episode_policy.close_n,
+            },
             "libraries": dict(self.libraries),
             "files": dict(self.files),
             "loadedAt": self.loaded_at,
         }
+
+
+def episode_policy(value: object) -> EpisodePolicy:
+    """The manifest's episodePolicy; models registered before week 13 have none and use spec 7.3's default."""
+    if value is None:
+        return SPEC_POLICY
+    keys = ("openK", "openN", "closeN")
+    if not isinstance(value, dict) or set(value) != set(keys):
+        raise ModelRefused(f"episodePolicy {value!r} must have exactly {', '.join(keys)}")
+    numbers = [value[k] for k in keys]
+    if not all(isinstance(n, int) and not isinstance(n, bool) for n in numbers):
+        raise ModelRefused(f"episodePolicy {value!r} must hold integers")
+    try:
+        return EpisodePolicy(*numbers)
+    except ValueError as err:
+        raise ModelRefused(str(err)) from None
 
 
 def installed_versions(names: tuple[str, ...] = CHECKED_LIBRARIES) -> dict[str, str]:
@@ -127,6 +150,7 @@ def load_verified(
     threshold = manifest.get("threshold")
     if not isinstance(threshold, int | float) or not 0.0 <= threshold <= 1.0:
         raise ModelRefused(f"threshold {threshold!r} is not a probability")
+    policy = episode_policy(manifest.get("episodePolicy"))
 
     files = manifest.get("files")
     if not isinstance(files, dict):
@@ -169,6 +193,7 @@ def load_verified(
         status=str(status),
         feature_set_version=FEATURE_SET_VERSION,
         threshold=float(threshold),
+        episode_policy=policy,
         libraries={k: str(v) for k, v in trained_with.items()},
         files={str(k): str(v) for k, v in files.items()},
         loaded_at=loaded_at.strftime("%Y-%m-%dT%H:%M:%S.") + f"{loaded_at.microsecond // 1000:03d}Z",

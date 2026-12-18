@@ -76,6 +76,7 @@ class TrainingSet:
     t_ms: npt.NDArray[np.int64]  # event time: purge gaps between folds
     normal: npt.NDArray[np.bool_]  # label 0 and no incident or confounder scenario (Isolation Forest)
     negative_fraction: float
+    scenario: npt.NDArray[np.str_]  # S1..S7, B1..B3 or "" per row (LOFTO folds, week 13)
 
 
 def training_set(
@@ -94,7 +95,7 @@ def training_set(
     owners = incident_splits(dataset, plan)
     rng = np.random.default_rng(seed)
     history: History | None = None
-    xs, ys, days, times, normals = [], [], [], [], []
+    xs, ys, days, times, normals, scenarios = [], [], [], [], [], []
     for index in plan.train_days:
         frame = dataset.read_day(dataset.days[index], COLUMNS)
         frame = frame[frame["service_name"].isin(keep).to_numpy()].reset_index(drop=True)
@@ -108,10 +109,18 @@ def training_set(
         ys.append(y[mask])
         days.append(np.full(int(mask.sum()), index, dtype=np.int8))
         times.append(frame["t_ms"].to_numpy()[mask])
-        normals.append((y[mask] == 0) & (frame["scenario"].fillna("").to_numpy()[mask] == ""))
+        scenario = frame["scenario"].fillna("").to_numpy(str)[mask]
+        normals.append((y[mask] == 0) & (scenario == ""))
+        scenarios.append(scenario)
     x_all, y_all = np.vstack(xs), np.concatenate(ys)
     return TrainingSet(
-        x_all, y_all, np.concatenate(days), np.concatenate(times), np.concatenate(normals), negative_fraction
+        x_all,
+        y_all,
+        np.concatenate(days),
+        np.concatenate(times),
+        np.concatenate(normals),
+        negative_fraction,
+        np.concatenate(scenarios),
     )
 
 

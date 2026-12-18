@@ -75,7 +75,7 @@ def test_settings_from_environment():
     assert (s.batch_wait_s, s.model_name, s.model_version, s.allow_staged) == (
         0.02,
         "telemetry-anomaly",
-        "1.0.0-rc.1",
+        "1.0.0-rc.2",
         False,
     )
     assert Settings().max_batch == 64, "FR-DET-02: micro-batches of at most 64 events"

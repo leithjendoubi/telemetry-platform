@@ -28,6 +28,16 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname analytics_db \
   -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"
 echo "timescaledb extension enabled in analytics_db"
 
+# Baseline B1 (spec 13.3, naive query path, week 14): a second database of the analytics service, same owner
+# role, built by the db/b1 migrations (plain table, primary key only). On a volume created before week 14, run
+# the two statements by hand (README of the analytics service).
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
+  -c "CREATE DATABASE analytics_b1_db OWNER ${ANALYTICS_DB_USER};" \
+  -c "REVOKE ALL ON DATABASE analytics_b1_db FROM PUBLIC;"
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname analytics_b1_db \
+  -c "CREATE EXTENSION IF NOT EXISTS timescaledb;"
+echo "created database analytics_b1_db (owner ${ANALYTICS_DB_USER}, B1)"
+
 # Baseline B0 (spec 13.3, profile bench): its own database, created only when its role is configured, so
 # environments without B0 (and the services' integration tests) are unchanged.
 if [[ -n "${BASELINE_DB_USER:-}" ]]; then

@@ -1,0 +1,160 @@
+{
+  "model": "1.0.0-rc.2",
+  "split": "val (seen services)",
+  "note": "threshold, calibration and episode policy are fitted on this day: in-sample for them",
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "runs": [
+    {
+      "seed": 42,
+      "training_rows": 619534,
+      "threshold": 0.06465517241379311,
+      "episode_policy": {
+        "openK": 10,
+        "openN": 12,
+        "closeN": 8
+      },
+      "pr_auc": 0.9841479996722223,
+      "precision": 0.9123830901608679,
+      "recall": 0.9765355970209018,
+      "f1": 0.9433699520346589,
+      "ece": 4.456750602821556e-05,
+      "incident_recall": 1.0,
+      "lead_time_median_s": 665.535,
+      "false_alerts_per_100_instance_days": 0.34049324361142425
+    },
+    {
+      "seed": 43,
+      "training_rows": 620380,
+      "threshold": 0.05263157894736842,
+      "episode_policy": {
+        "openK": 10,
+        "openN": 12,
+        "closeN": 8
+      },
+      "pr_auc": 0.9842905696563324,
+      "precision": 0.9170551962701158,
+      "recall": 0.9766156803075198,
+      "f1": 0.9458987783595113,
+      "ece": 4.4526763690900544e-05,
+      "incident_recall": 1.0,
+      "lead_time_median_s": 671.154,
+      "false_alerts_per_100_instance_days": 0.34049324361142425
+    },
+    {
+      "seed": 44,
+      "training_rows": 619270,
+      "threshold": 0.06914893617021277,
+      "episode_policy": {
+        "openK": 6,
+        "openN": 8,
+        "closeN": 8
+      },
+      "pr_auc": 0.9844808481516946,
+      "precision": 0.9328592184751855,
+      "recall": 0.9769360134539922,
+      "f1": 0.9543889845094665,
+      "ece": 4.460420743230435e-05,
+      "incident_recall": 1.0,
+      "lead_time_median_s": 734.279,
+      "false_alerts_per_100_instance_days": 0.34049324361142425
+    },
+    {
+      "seed": 45,
+      "training_rows": 619761,
+      "threshold": 0.038461538461538464,
+      "episode_policy": {
+        "openK": 10,
+        "openN": 12,
+        "closeN": 8
+      },
+      "pr_auc": 0.9845174654632354,
+      "precision": 0.9131767873167813,
+      "recall": 0.9778970128934091,
+      "f1": 0.9444294056228004,
+      "ece": 4.489205268417217e-05,
+      "incident_recall": 1.0,
+      "lead_time_median_s": 671.154,
+      "false_alerts_per_100_instance_days": 0.34049324361142425
+    },
+    {
+      "seed": 46,
+      "training_rows": 618468,
+      "threshold": 0.05454545454545454,
+      "episode_policy": {
+        "openK": 8,
+        "openN": 10,
+        "closeN": 8
+      },
+      "pr_auc": 0.9841988015535604,
+      "precision": 0.9094362106203917,
+      "recall": 0.9778970128934091,
+      "f1": 0.9424249440456897,
+      "ece": 4.528631802128987e-05,
+      "incident_recall": 1.0,
+      "lead_time_median_s": 701.869,
+      "false_alerts_per_100_instance_days": 0.34049324361142425
+    }
+  ],
+  "summary": {
+    "threshold": {
+      "mean": 0.055888536107673456,
+      "std": 0.011924806150705312,
+      "min": 0.038461538461538464,
+      "max": 0.06914893617021277
+    },
+    "pr_auc": {
+      "mean": 0.984327136899409,
+      "std": 0.0001656422211513631,
+      "min": 0.9841479996722223,
+      "max": 0.9845174654632354
+    },
+    "precision": {
+      "mean": 0.9169821005686684,
+      "std": 0.00928251012370258,
+      "min": 0.9094362106203917,
+      "max": 0.9328592184751855
+    },
+    "recall": {
+      "mean": 0.9771762633138463,
+      "std": 0.0006747937673721733,
+      "min": 0.9765355970209018,
+      "max": 0.9778970128934091
+    },
+    "f1": {
+      "mean": 0.9461024129144253,
+      "std": 0.00480878906195475,
+      "min": 0.9424249440456897,
+      "max": 0.9543889845094665
+    },
+    "ece": {
+      "mean": 4.4775369571376497e-05,
+      "std": 3.1976236548215154e-07,
+      "min": 4.4526763690900544e-05,
+      "max": 4.528631802128987e-05
+    },
+    "incident_recall": {
+      "mean": 1.0,
+      "std": 0.0,
+      "min": 1.0,
+      "max": 1.0
+    },
+    "lead_time_median_s": {
+      "mean": 688.7982,
+      "std": 29.1683091847985,
+      "min": 665.535,
+      "max": 734.279
+    },
+    "false_alerts_per_100_instance_days": {
+      "mean": 0.34049324361142425,
+      "std": 0.0,
+      "min": 0.34049324361142425,
+      "max": 0.34049324361142425
+    }
+  }
+}

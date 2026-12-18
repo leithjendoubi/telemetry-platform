@@ -1,0 +1,1 @@
+{"run_id": "20261218T121202Z-gate-f78b90", "time": "2026-12-18T12:12:02+00:00", "git": {"commit": "33efb8909649c5413f5cf31f4b474a7b70b0261a", "dirty": true}, "what": "ML gate: test scoring of telemetry-anomaly/1.0.0-rc.2 (spec 9.7)"}

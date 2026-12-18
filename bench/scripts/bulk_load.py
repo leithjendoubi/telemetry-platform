@@ -120,11 +120,15 @@ class LoadReport:
         return self.rows_in_table == self.rows and self.inserted + self.already_present == self.rows
 
 
-def default_dsn() -> str:
+# B1: the naive query baseline of spec 13.3 (week 14)
+TARGETS = {"optimised": "analytics_db", "b1": "analytics_b1_db"}
+
+
+def default_dsn(target: str = "optimised") -> str:
     env = os.environ
     return (
         f"host={env.get('POSTGRES_HOST', 'localhost')} port={env.get('POSTGRES_PORT', '5432')} "
-        f"dbname=analytics_db user={env.get('ANALYTICS_DB_USER', 'analytics')} "
+        f"dbname={TARGETS[target]} user={env.get('ANALYTICS_DB_USER', 'analytics')} "
         f"password={env.get('ANALYTICS_DB_PASSWORD', 'analytics_dev_only')}"  # local dev value (.env.example)
     )
 
@@ -189,14 +193,19 @@ def load_file(conn: psycopg.Connection, path: Path, model_version: str) -> tuple
 AGGREGATES = ("cagg_service_1m", "cagg_instance_1m", "cagg_service_5m", "cagg_service_1h")  # parents first
 
 
-def refresh_aggregates(conn: psycopg.Connection, start: date, end: date) -> None:
+def refresh_aggregates(conn: psycopg.Connection, start: date, end: date) -> bool:
     """Backfill: the refresh policies only look back hours or days, so older loaded rows would never reach the
-    continuous aggregates (they stay as pending invalidations). Refresh the loaded range, parents first."""
+    continuous aggregates (they stay as pending invalidations). Refresh the loaded range, parents first.
+    False (nothing done) for a database without aggregates: the B1 database of the naive query baseline."""
+    row = conn.execute("SELECT count(*) FROM timescaledb_information.continuous_aggregates").fetchone()
+    if not row or row[0] == 0:
+        return False
     for view in AGGREGATES:
         conn.execute(
             "CALL refresh_continuous_aggregate(%s, %s::timestamptz, %s::timestamptz)",
             (view, start.isoformat(), end.isoformat()),
         )
+    return True
 
 
 def load(
@@ -224,8 +233,10 @@ def load(
             (start, end, model_version),
         ).fetchone()
         t0 = time.perf_counter()
-        refresh_aggregates(conn, start, end)
-        log(f"continuous aggregates refreshed for {start} .. {end} in {time.perf_counter() - t0:.1f} s")
+        if refresh_aggregates(conn, start, end):
+            log(f"continuous aggregates refreshed for {start} .. {end} in {time.perf_counter() - t0:.1f} s")
+        else:
+            log("no continuous aggregates in this database (B1): nothing to refresh")
     seconds = time.perf_counter() - began
     total = sum(f.rows for f in files)
     inserted = sum(f.inserted for f in files)
@@ -245,13 +256,20 @@ def load(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("dataset", type=Path, help="directory with manifest.json (fleet_sim generate --out)")
-    parser.add_argument("--dsn", default=default_dsn(), help="libpq connection string (default: from env)")
+    parser.add_argument(
+        "--target",
+        choices=sorted(TARGETS),
+        default="optimised",
+        help="analytics_db (optimised, default) or analytics_b1_db (b1, the naive query baseline)",
+    )
+    parser.add_argument("--dsn", help="libpq connection string (default: from env and --target)")
     parser.add_argument("--model-version", default=MODEL_VERSION)
     parser.add_argument("--days", type=int, help="load only the first N day files (default: all)")
     args = parser.parse_args(argv)
     try:
         say = lambda m: print(m, file=sys.stderr)  # noqa: E731 - progress goes to stderr, the report to stdout
-        report = load(args.dataset, args.dsn, args.model_version, log=say, days=args.days)
+        dsn = args.dsn or default_dsn(args.target)
+        report = load(args.dataset, dsn, args.model_version, log=say, days=args.days)
     except (LoadError, OSError, psycopg.Error) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2

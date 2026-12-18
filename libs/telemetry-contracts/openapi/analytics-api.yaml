@@ -1,58 +1,295 @@
 openapi: 3.1.0
 info:
   title: Analytics query API
-  version: 0.1.0
+  version: 1.0.0
   description: |
-    Query API of the analytics service (spec 8.2, FR-ANA-03). Stage 2 (walking skeleton) offers one endpoint:
-    the raw series of one instance. Automatic granularity, cursor pagination and the other endpoints of spec 8.2
-    follow in week 14; JWT security (role VIEWER) follows with Keycloak.
+    Query API of the analytics service (spec 8.2, FR-ANA-03, FR-ANA-06; week 14). Every series holds at most
+    2,000 points (hard limit). `granularity=auto` picks the finest source whose bucket count in the window fits
+    `maxPoints`: raw samples (15 s, instance series only), then the continuous aggregates of 1 minute, 5 minutes
+    and 1 hour (spec 8.4). The response names the granularity it used. Responses carry a strong `ETag`; a request
+    with a matching `If-None-Match` gets `304` (FR-ANA-06).
+
+    The benchmark workload Q1-Q7 of spec 13.2 maps onto these endpoints:
+    Q1 `GET /services`; Q2 `GET /services/{service}/series` 1 h (1 min); Q3 the same over 24 h with
+    `maxPoints=300` (5 min); Q4 `GET /instances/{instanceId}/series` 6 h (raw); Q5 `GET /anomalies?bucket=1h` over
+    7 days; Q6 `GET /top?metric=httpLatencyP95Ms&n=10&window=24h`; Q7 `GET /services/{service}/series` over 30 days
+    (1 h).
+
+    0.1.0 had only the instance series; 1.0.0 keeps its shape (new fields are optional). JWT security (role
+    VIEWER) follows with Keycloak in week 15. The live channel `GET /stream/live` (FR-ANA-04) follows in week 16.
 servers:
   - url: http://localhost:8082
 paths:
+  /api/v1/analytics/summary:
+    get:
+      summary: KPI tiles of the fleet (events per minute, anomaly rate, active model)
+      parameters:
+        - name: window
+          in: query
+          schema: { $ref: "#/components/schemas/Window" }
+      responses:
+        "200":
+          description: Figures over the window ending now
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/analytics/services:
+    get:
+      summary: Fleet overview, the latest health of every service over the last 5 minutes (Q1)
+      responses:
+        "200":
+          description: One entry per service seen in the last 5 minutes, sorted by name
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FleetOverview" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/analytics/services/{service}/series:
+    get:
+      summary: Aggregated series of one metric of one service (Q2, Q3, Q7)
+      parameters:
+        - name: service
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Identifier" }
+        - name: metric
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/AggregateMetric" }
+        - { $ref: "#/components/parameters/From" }
+        - { $ref: "#/components/parameters/To" }
+        - name: granularity
+          in: query
+          schema: { enum: [auto, 1m, 5m, 1h], default: auto }
+        - { $ref: "#/components/parameters/MaxPoints" }
+      responses:
+        "200":
+          description: Buckets in time order; buckets without samples are left out
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceSeries" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /api/v1/analytics/instances/{instanceId}/series:
     get:
-      summary: Time series of one metric of one instance, with the anomaly score of each point
+      summary: Time series of one metric of one instance, with the anomaly score of each point (Q4)
       parameters:
         - name: instanceId
           in: path
           required: true
-          schema: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" }
+          schema: { $ref: "#/components/schemas/Identifier" }
         - name: metric
           in: query
           required: true
-          description: A metric name of the ingest contract (telemetry-batch.1.0.json, events[].metrics).
+          description: >
+            A metric name of the ingest contract (telemetry-batch.1.0.json, events[].metrics). Aggregated
+            granularities exist only for the metrics of AggregateMetric; for the others `auto` stays raw and a
+            long window is truncated (follow `nextCursor`).
           schema:
             enum: [cpuUsagePercent, memoryUsedBytes, memoryLimitBytes, networkRxBytesPerSec, networkTxBytesPerSec,
                    diskReadBytesPerSec, diskWriteBytesPerSec, activeThreadCount, httpRequestsPerSec,
                    httpErrorRatePercent, httpLatencyP95Ms, gcPauseMsPerMin]
-        - name: from
+        - { $ref: "#/components/parameters/From" }
+        - { $ref: "#/components/parameters/To" }
+        - name: granularity
           in: query
-          required: true
-          description: Start of the window, inclusive (RFC 3339).
-          schema: { type: string, format: date-time }
-        - name: to
+          schema: { enum: [auto, raw, 1m], default: auto }
+        - { $ref: "#/components/parameters/MaxPoints" }
+        - name: cursor
           in: query
-          required: true
-          description: End of the window, exclusive (RFC 3339). Must be after `from`; at most 7 days after it.
-          schema: { type: string, format: date-time }
+          description: Opaque continuation of a truncated raw series (the `nextCursor` of the previous page).
+          schema: { type: string, maxLength: 200 }
       responses:
         "200":
-          description: Points in time order, at most 2,000 (FR-ANA-03 hard limit). `truncated` is true when more exist.
+          description: >
+            Points in time order, at most `maxPoints`. `truncated` is true when more raw points exist; `nextCursor`
+            then continues after the last point. Aggregated points carry the bucket average as `value`, the maximum
+            as `max`, the highest anomaly probability as `anomalyProb`, and `isAnomaly` when any sample was anomalous.
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Series" }
-        "400":
-          description: Unknown metric, bad instanceId, bad or missing time window
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/analytics/anomalies:
+    get:
+      summary: Anomaly feed, or anomaly counts per bucket with `bucket` (Q5)
+      parameters:
+        - { $ref: "#/components/parameters/From" }
+        - { $ref: "#/components/parameters/To" }
+        - name: service
+          in: query
+          schema: { $ref: "#/components/schemas/Identifier" }
+        - name: bucket
+          in: query
+          description: When given, the response is an AnomalyCounts (count per bucket) instead of a feed.
+          schema: { enum: [1m, 5m, 1h] }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - name: cursor
+          in: query
+          description: Opaque continuation (the `nextCursor` of the previous page). The feed is newest first.
+          schema: { type: string, maxLength: 200 }
+      responses:
+        "200":
+          description: Feed (newest first, cursor pagination) or counts per bucket
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
           content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-        "503":
-          description: The database is unavailable (spec 6.8)
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/AnomalyFeed" }
+                  - { $ref: "#/components/schemas/AnomalyCounts" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/analytics/top:
+    get:
+      summary: Top-N instances by the maximum of a metric over a window ending now (Q6)
+      parameters:
+        - name: metric
+          in: query
+          required: true
+          description: The metrics whose maximum the per-instance aggregate keeps (cagg_instance_1m, spec 8.4).
+          schema: { enum: [cpuUsagePercent, httpLatencyP95Ms] }
+        - name: n
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+        - name: window
+          in: query
+          schema: { $ref: "#/components/schemas/Window" }
+      responses:
+        "200":
+          description: Instances sorted by the maximum, highest first
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
           content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
+            application/json:
+              schema: { $ref: "#/components/schemas/TopInstances" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 components:
+  parameters:
+    From:
+      name: from
+      in: query
+      required: true
+      description: Start of the window, inclusive (RFC 3339).
+      schema: { type: string, format: date-time }
+    To:
+      name: to
+      in: query
+      required: true
+      description: End of the window, exclusive (RFC 3339). Must be after `from`; at most 31 days after it.
+      schema: { type: string, format: date-time }
+    MaxPoints:
+      name: maxPoints
+      in: query
+      description: >
+        Most points wanted (hard limit 2,000). With `granularity=auto` it chooses the granularity; an explicit
+        granularity whose bucket count exceeds it is a 400.
+      schema: { type: integer, minimum: 10, maximum: 2000, default: 2000 }
+  headers:
+    ETag:
+      description: Strong validator of the body (FR-ANA-06)
+      schema: { type: string }
+  responses:
+    NotModified:
+      description: The body would equal the one of the `If-None-Match` ETag
+    BadRequest:
+      description: Unknown metric or service name format, bad or missing window, granularity too fine, bad cursor
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unavailable:
+      description: The database is unavailable (spec 6.8)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    Identifier:
+      type: string
+      pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    Window:
+      enum: [5m, 15m, 1h, 6h, 24h, 7d]
+      default: 24h
+      description: Length of a window ending now. `/summary` defaults to 5m, `/top` to 24h.
+    AggregateMetric:
+      description: Metrics kept in the continuous aggregates (spec 8.4). memoryUsageRatio is used / limit.
+      enum: [cpuUsagePercent, memoryUsageRatio, httpLatencyP95Ms, httpErrorRatePercent, activeThreadCount, anomalyRate]
+    Granularity:
+      enum: [raw, 1m, 5m, 1h]
+    Summary:
+      type: object
+      required: [window, from, to, events, eventsPerMinute, anomalies, anomalyRate, services, instances, activeModel]
+      properties:
+        window: { type: string }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        events: { type: integer, minimum: 0 }
+        eventsPerMinute: { type: number, minimum: 0 }
+        anomalies: { type: integer, minimum: 0 }
+        anomalyRate: { type: number, minimum: 0, maximum: 1 }
+        services: { type: integer, minimum: 0 }
+        instances: { type: integer, minimum: 0 }
+        activeModel:
+          description: modelVersion of the most recent scored event in the window, null when there is none
+          type: [string, "null"]
+    FleetOverview:
+      type: object
+      required: [from, to, services]
+      properties:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        services:
+          type: array
+          items:
+            type: object
+            required: [service, instances, samples, lastSeen, cpuAvg, latencyP95Max, errorRateAvg, anomalies, health]
+            properties:
+              service: { type: string }
+              instances: { type: integer, minimum: 0 }
+              samples: { type: integer, minimum: 0 }
+              lastSeen: { type: string, format: date-time }
+              cpuAvg: { type: number }
+              latencyP95Max: { type: number }
+              errorRateAvg: { type: number }
+              anomalies: { type: integer, minimum: 0 }
+              health:
+                description: >
+                  ANOMALOUS if any sample of the window was anomalous; DEGRADED if the latency maximum exceeds
+                  1,000 ms or the average error rate exceeds 5 % (the SLO breach of spec 9.1); STALE if the service
+                  sent nothing in the last 60 s; otherwise OK.
+                enum: [OK, DEGRADED, ANOMALOUS, STALE]
+    ServiceSeries:
+      type: object
+      required: [service, metric, from, to, granularity, points]
+      properties:
+        service: { type: string }
+        metric: { type: string }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        granularity: { $ref: "#/components/schemas/Granularity" }
+        points:
+          type: array
+          maxItems: 2000
+          items:
+            type: object
+            required: [time, value, samples]
+            properties:
+              time: { type: string, format: date-time }
+              value: { type: number, description: "Average over the bucket; for anomalyRate, the anomalous share of the samples" }
+              max: { type: [number, "null"], description: Maximum in the bucket where the aggregate keeps one }
+              samples: { type: integer, minimum: 1 }
     Series:
       type: object
       required: [instanceId, metric, from, to, points, truncated]
@@ -61,7 +298,9 @@ components:
         metric: { type: string }
         from: { type: string, format: date-time }
         to: { type: string, format: date-time }
+        granularity: { $ref: "#/components/schemas/Granularity" }
         truncated: { type: boolean }
+        nextCursor: { type: [string, "null"] }
         points:
           type: array
           maxItems: 2000
@@ -71,8 +310,59 @@ components:
             properties:
               time: { type: string, format: date-time }
               value: { type: number }
+              max: { type: number }
+              samples: { type: integer, minimum: 1 }
               anomalyProb: { type: number, minimum: 0, maximum: 1 }
               isAnomaly: { type: boolean }
+    AnomalyFeed:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [eventId, instanceId, service, time, anomalyProb, modelVersion]
+            properties:
+              eventId: { type: string }
+              instanceId: { type: string }
+              service: { type: string }
+              time: { type: string, format: date-time }
+              anomalyProb: { type: number, minimum: 0, maximum: 1 }
+              modelVersion: { type: string }
+        nextCursor: { type: [string, "null"] }
+    AnomalyCounts:
+      type: object
+      required: [bucket, counts]
+      properties:
+        bucket: { enum: [1m, 5m, 1h] }
+        counts:
+          type: array
+          maxItems: 2000
+          items:
+            type: object
+            required: [time, anomalies, samples]
+            properties:
+              time: { type: string, format: date-time }
+              anomalies: { type: integer, minimum: 0 }
+              samples: { type: integer, minimum: 1 }
+    TopInstances:
+      type: object
+      required: [metric, window, instances]
+      properties:
+        metric: { type: string }
+        window: { type: string }
+        instances:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [instanceId, service, max]
+            properties:
+              instanceId: { type: string }
+              service: { type: string }
+              max: { type: number }
     Problem:
       description: RFC 9457 problem details
       type: object

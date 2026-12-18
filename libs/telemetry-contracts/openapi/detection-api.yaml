@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Detection service, synchronous scoring API
-  version: 1.1.0
+  version: 1.2.0
   description: >
     Spec 8.2 and FR-DET-05: POST /v1/predict scores up to 100 events with the same code path as the Kafka
     consumer (internal; used by baseline B0 of spec 13.3 and by the LAT-INF benchmark BM-08). The events have the
@@ -9,7 +9,7 @@ info:
     windows of the API (separate from the consumer's), so a sequence of requests for one instance builds the same
     context the consumer would. GET /v1/model describes the loaded, verified model (FR-DET-06). Model activation
     (POST /v1/model/{version}/activate, FR-DET-07) follows with hot swap in week 17. 1.1.0 adds GET /v1/model
-    (backward compatible).
+    (backward compatible). 1.2.0 adds the model's episode policy to GET /v1/model (backward compatible; week 13).
 servers:
   - url: http://localhost:8084
 paths:
@@ -58,7 +58,7 @@ components:
     ModelInfo:
       type: object
       additionalProperties: false
-      required: [name, version, status, featureSetVersion, threshold, libraries, files, loadedAt]
+      required: [name, version, status, featureSetVersion, threshold, episodePolicy, libraries, files, loadedAt]
       properties:
         name:
           type: string
@@ -76,6 +76,13 @@ components:
           type: number
           minimum: 0
           maximum: 1
+        episodePolicy:
+          description: >
+            Episode logic of spec 7.3 used with this model: an episode opens when at least openK of the last openN
+            predictions are positive and closes when none of the last closeN is. Chosen on the validation day with
+            the threshold (spec 9.3 fit scope) and stored in the manifest; models without one use the spec
+            default 3 of 5 / 8.
+          $ref: "#/components/schemas/EpisodePolicy"
         libraries:
           type: object
           description: Library versions of the manifest; the service checked that the installed versions are equal
@@ -90,6 +97,20 @@ components:
         loadedAt:
           type: string
           format: date-time
+    EpisodePolicy:
+      type: object
+      additionalProperties: false
+      required: [openK, openN, closeN]
+      properties:
+        openK:
+          type: integer
+          minimum: 1
+        openN:
+          type: integer
+          minimum: 1
+        closeN:
+          type: integer
+          minimum: 1
     PredictRequest:
       type: object
       additionalProperties: false
