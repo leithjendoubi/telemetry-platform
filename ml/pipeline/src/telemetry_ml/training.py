@@ -14,6 +14,7 @@ from . import models
 from .data import Dataset, SplitPlan
 from .featurise import fit_baseline, split_features, training_set
 from .leakage import audit
+from .policies import choose_policy
 from .registry import REGISTRY, package
 from .steps import evaluate_split, load_split
 
@@ -70,11 +71,16 @@ def train(dataset: Dataset, config: TrainConfig) -> dict[str, Any]:
         calibrated = models.calibrate(name, pipe, x_val[fit_rows], y_val[fit_rows])
         p = models.calibrated_proba(name, pipe, calibrated, x_val)
         thr = models.choose_threshold(y_val[fit_rows], p[fit_rows])
-        evaluation = evaluate_split(val, p, p >= thr.value, calibrated=True, bootstrap=config.bootstrap)
+        # episode policy (spec 7.3, parameters configurable) chosen on the validation day like the threshold
+        choice = choose_policy(val, p, thr.value)
+        evaluation = evaluate_split(
+            val, p, p >= thr.value, calibrated=True, bootstrap=config.bootstrap, policy=choice.policy
+        )
         entry: dict[str, Any] = {
             "params": params,
             "search": trace,
             "threshold": thr.__dict__,
+            "episode_policy": {**choice.manifest(), "feasible": choice.feasible, "trace": choice.trace},
             "val": evaluation,
             "val_pr_auc": evaluation["event"]["pr_auc"],
         }
@@ -85,7 +91,11 @@ def train(dataset: Dataset, config: TrainConfig) -> dict[str, Any]:
             entry["within_budget"] = False  # a baseline, never packaged
         results[name] = entry
         fitted[name] = calibrated
-        log(f"{name}: val PR-AUC {entry['val_pr_auc']:.4f}, threshold {thr.value:.4f}", t0)
+        log(
+            f"{name}: val PR-AUC {entry['val_pr_auc']:.4f}, threshold {thr.value:.4f}, episode policy "
+            f"{choice.policy.open_k} of {choice.policy.open_n} (feasible={choice.feasible})",
+            t0,
+        )
 
     winner = models.select(results)
     leakage = audit(dataset, plan, ts, seen, unseen, baseline, val, x_val, config.seed)
@@ -114,6 +124,9 @@ def train(dataset: Dataset, config: TrainConfig) -> dict[str, Any]:
             metadata={
                 "estimator": winner,
                 "params": results[winner]["params"],
+                "episodePolicy": {
+                    k: results[winner]["episode_policy"][k] for k in ("openK", "openN", "closeN")
+                },
                 "datasetManifestSha256": dataset.manifest_sha256,
                 "seeds": [config.seed],
                 "validation": {

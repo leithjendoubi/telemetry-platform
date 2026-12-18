@@ -32,3 +32,13 @@ def tiny4(tmp_path_factory: pytest.TempPathFactory) -> Dataset:
     out = tmp_path_factory.mktemp("tiny4")
     generate_dataset(cfg, out, date(2026, 12, 7), 4, "parquet", "TINY4")
     return Dataset(out)
+
+
+@pytest.fixture(scope="session")
+def tiny5(tmp_path_factory: pytest.TempPathFactory) -> Dataset:
+    """5 days of the tiny fleet: train 0-2, validation 3, test 4 (the ML gate, week 13)."""
+    cfg = FleetConfig.from_yaml(REPO / "simulator" / "configs" / "default.yaml")
+    cfg = replace(cfg, instances_per_service=1)
+    out = tmp_path_factory.mktemp("tiny5")
+    generate_dataset(cfg, out, date(2026, 12, 7), 5, "parquet", "TINY5")
+    return Dataset(out)

@@ -116,7 +116,7 @@ class DetectionService:
         self.validator = load_validator(settings.contracts_dir, RAW_SCHEMA)
         self.store = WindowStore(settings.max_instances)
         self.scorer = Scorer(model, self.store)
-        self.episodes = EpisodeBook(min_history=settings.episode_min_history)
+        self.episodes = EpisodeBook(model.episode_policy, min_history=settings.episode_min_history)
         self.predict_http = HttpPredictor(
             model, load_predict_validator(settings.contracts_dir), self.metrics, clock, settings.max_instances
         )

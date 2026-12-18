@@ -352,6 +352,9 @@ class DetectionOpenApiContractTests(unittest.TestCase):
                     return {"$ref": "#/$defs/event"}
                 if ref == "../schemas/telemetry-scored-event.1.0.json#/properties/prediction":
                     return scored["properties"]["prediction"]
+                if ref.startswith("#/components/schemas/"):
+                    target = self.spec["components"]["schemas"][ref.rsplit("/", 1)[1]]
+                    return inline({**target, **{k: v for k, v in node.items() if k != "$ref"}})
                 return {k: inline(v) for k, v in node.items()}
             if isinstance(node, list):
                 return [inline(v) for v in node]
@@ -402,6 +405,7 @@ class DetectionOpenApiContractTests(unittest.TestCase):
             "status": "STAGED",
             "featureSetVersion": "v1",
             "threshold": 0.054,
+            "episodePolicy": {"openK": 10, "openN": 12, "closeN": 8},
             "libraries": {"scikit-learn": "1.10.0"},
             "files": {"pipeline.joblib": "0" * 64},
             "loadedAt": "2026-12-17T12:00:00.000Z",
@@ -409,6 +413,10 @@ class DetectionOpenApiContractTests(unittest.TestCase):
         self.assertEqual(list(validator.iter_errors(info)), [])
         self.assertTrue(list(validator.iter_errors(dict(info, status="RETIRED"))))
         self.assertTrue(list(validator.iter_errors(dict(info, files={"pipeline.joblib": "abc"}))))
+        self.assertTrue(list(validator.iter_errors({k: v for k, v in info.items() if k != "episodePolicy"})))
+        self.assertTrue(
+            list(validator.iter_errors(dict(info, episodePolicy={"openK": 0, "openN": 5, "closeN": 8})))
+        )
 
 
 class AnomalyEpisodeContractTests(unittest.TestCase):
@@ -516,6 +524,42 @@ class AnalyticsOpenApiContractTests(unittest.TestCase):
         params = self.spec["paths"]["/api/v1/analytics/instances/{instanceId}/series"]["get"]["parameters"]
         metric = next(p for p in params if p["name"] == "metric")
         self.assertEqual(set(metric["schema"]["enum"]), ingest_metrics)
+
+    def test_every_endpoint_of_spec_8_2_is_present(self):
+        # spec 8.2 analytics rows; /stream/live (FR-ANA-04) arrives with the dashboard's SSE in week 16
+        expected = {
+            "/api/v1/analytics/summary",
+            "/api/v1/analytics/services",
+            "/api/v1/analytics/services/{service}/series",
+            "/api/v1/analytics/instances/{instanceId}/series",
+            "/api/v1/analytics/anomalies",
+            "/api/v1/analytics/top",
+        }
+        self.assertEqual(set(self.spec["paths"]), expected)
+
+    def test_series_are_capped_at_2000_points(self):
+        # FR-ANA-03: hard limit of 2,000 points per series, in the parameter and in every response array
+        self.assertEqual(self.spec["components"]["parameters"]["MaxPoints"]["schema"]["maximum"], 2000)
+        schemas = self.spec["components"]["schemas"]
+        for name in ("Series", "ServiceSeries"):
+            self.assertEqual(schemas[name]["properties"]["points"]["maxItems"], 2000, name)
+        self.assertEqual(schemas["AnomalyCounts"]["properties"]["counts"]["maxItems"], 2000)
+
+    def test_instance_series_stays_backward_compatible(self):
+        # 0.1.0 clients read these fields; 1.0.0 may only add optional ones
+        series = self.spec["components"]["schemas"]["Series"]
+        self.assertEqual(
+            set(series["required"]), {"instanceId", "metric", "from", "to", "points", "truncated"}
+        )
+        point = series["properties"]["points"]["items"]
+        self.assertEqual(set(point["required"]), {"time", "value", "anomalyProb", "isAnomaly"})
+
+    def test_every_successful_read_has_an_etag_and_a_304(self):
+        # FR-ANA-06
+        for path, item in self.spec["paths"].items():
+            responses = item["get"]["responses"]
+            self.assertIn("ETag", responses["200"].get("headers", {}), path)
+            self.assertIn("304", responses, path)
 
 
 if __name__ == "__main__":

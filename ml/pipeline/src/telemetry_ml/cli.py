@@ -4,6 +4,8 @@
     ml\\pipeline\\.venv\\Scripts\\python -m telemetry_ml baselines --dataset simulator\\data\\d1
     ml\\pipeline\\.venv\\Scripts\\python -m telemetry_ml eda       --dataset simulator\\data\\d1
     ml\\pipeline\\.venv\\Scripts\\python -m telemetry_ml train     --version 1.0.0
+    ml\\pipeline\\.venv\\Scripts\\python -m telemetry_ml seeds     --version 1.0.0   (validation day only)
+    ml\\pipeline\\.venv\\Scripts\\python -m telemetry_ml gate      --version 1.0.0 --confirm-test-scoring
 
 Reports go to ml/reports/ (committed); every run is logged in ml/tracking/runs.jsonl.
 """
@@ -18,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .data import Dataset, SplitPlan
+from .host import disable_power_throttling
 from .tracking import REPO, log_run
 
 REPORTS = REPO / "ml" / "reports"
@@ -175,6 +178,78 @@ def cmd_train(args: argparse.Namespace) -> int:
     return 0 if report["leakage"]["ok"] else 1
 
 
+def cmd_seeds(args: argparse.Namespace) -> int:
+    from .seeds import seed_study
+
+    dataset = Dataset(args.dataset)
+    report = seed_study(dataset, args.version)
+    out = args.out or REPORTS / "models" / f"seeds-{args.version}.json"
+    write_json(out, report)
+    log_run(
+        "seeds",
+        {
+            "what": "five training seeds on the validation day (spec 9.6)",
+            "manifest_sha256": dataset.manifest_sha256,
+            "model": args.version,
+            "summary": report["summary"],
+            "report": rel(out),
+        },
+    )
+    print(json.dumps(report["summary"], indent=2))
+    return 0
+
+
+def cmd_gate(args: argparse.Namespace) -> int:
+    from .baselines import StaticRule
+    from .documents import evaluation_html, model_card
+    from .gate import MAX_TEST_SCORINGS, record_in_manifest, run_gate
+    from .registry import MODEL_NAME, REGISTRY
+    from .tracking import test_scorings
+
+    used = test_scorings()
+    if not args.confirm_test_scoring:
+        print(
+            f"the gate scores the TEST split ({used} of {MAX_TEST_SCORINGS} scorings used, spec 9.3); "
+            "run it once per release candidate with --confirm-test-scoring"
+        )
+        return 2
+    if used >= MAX_TEST_SCORINGS:
+        print(f"refused: {used} test scorings already used, spec 9.3 allows {MAX_TEST_SCORINGS}")
+        return 2
+    out = args.out or REPORTS / "gate" / f"gate-{args.version}.json"
+    if out.exists():
+        print(f"refused: {rel(out)} exists, this candidate was already scored")
+        return 2
+    dataset = Dataset(args.dataset)
+    b2t = None
+    tuned = REPORTS / "baselines" / "b2-val.json"
+    if tuned.exists():
+        b2t = StaticRule(**json.loads(tuned.read_text("utf-8"))["B2t"]["rule"])
+    report = run_gate(dataset, args.version, b2t=b2t)
+    report["report_path"] = rel(out)
+    write_json(out, report)
+    folder = REGISTRY / MODEL_NAME / args.version
+    manifest = json.loads((folder / "manifest.json").read_text("utf-8"))
+    (folder / "model_card.md").write_text(model_card(report, manifest), "utf-8", newline="\n")
+    (folder / "evaluation_report.html").write_text(evaluation_html(report), "utf-8", newline="\n")
+    record_in_manifest(args.version, report, rel(out))
+    run_id = log_run(
+        "gate",
+        {
+            "what": f"ML gate: test scoring of {MODEL_NAME}/{args.version} (spec 9.7)",
+            "manifest_sha256": dataset.manifest_sha256,
+            "model": args.version,
+            "must_met": report["must_met"],
+            "must_total": report["must_total"],
+            "targets": {t["id"]: t["met"] for t in report["targets"]},
+            "report": rel(out),
+        },
+        test_scoring=True,
+    )
+    print(json.dumps({"run": run_id, "targets": {t["id"]: t["met"] for t in report["targets"]}}, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="telemetry_ml", description=__doc__.split("\n", 1)[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -183,6 +258,8 @@ def main(argv: list[str] | None = None) -> int:
         ("baselines", cmd_baselines, "B2 and B2t on the validation day"),
         ("eda", cmd_eda, "exploratory data analysis report"),
         ("train", cmd_train, "train, calibrate and select a model; package it with --version"),
+        ("seeds", cmd_seeds, "five training seeds of a registered model on the validation day"),
+        ("gate", cmd_gate, "ML gate: the single test scoring of a release candidate"),
     ):
         p = sub.add_parser(name, help=help_text)
         p.add_argument("--dataset", type=Path, default=REPO / "simulator" / "data" / "d1")
@@ -191,7 +268,12 @@ def main(argv: list[str] | None = None) -> int:
         if name == "train":
             p.add_argument("--seed", type=int, default=42)
             p.add_argument("--version", help="semantic version to register the winner under")
+        if name in ("seeds", "gate"):
+            p.add_argument("--version", required=True, help="registered version to evaluate")
+        if name == "gate":
+            p.add_argument("--confirm-test-scoring", action="store_true", help="spec 9.3: at most 3 in total")
     args = parser.parse_args(argv)
+    disable_power_throttling()  # Windows "efficiency mode" slows every step 3-fold (telemetry_ml.host)
     return int(args.func(args))
 
 

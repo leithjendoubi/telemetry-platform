@@ -10,8 +10,8 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 30s
   datasource:
-    # database per service: only analytics_db, only the analytics role (rule 2)
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/analytics_db
+    # database per service: only analytics_db (or B1's analytics_b1_db), only the analytics role (rule 2)
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${ANALYTICS_DB_NAME:analytics_db}
     username: ${ANALYTICS_DB_USER:analytics}
     password: ${ANALYTICS_DB_PASSWORD:analytics_dev_only}   # local dev value from .env.example
   kafka:
@@ -55,7 +55,7 @@ logging:
 analytics:
   version: 0.1.0
   max-points: 2000                        # FR-ANA-03 hard limit per series
-  max-window: 7d
+  max-window: 31d                         # contract 1.0.0: Q7 reads 30 days
   kafka:
     scored-topic: telemetry.scored.v1
     dlq-topic: telemetry.scored.v1.dlq

@@ -1,0 +1,4947 @@
+{
+  "dataset": "D1",
+  "manifest_sha256": "ccc678a71725e0718fe3353122419a19a77751c7ebea3ca42c4d9ae28d15d41a",
+  "seed": 42,
+  "unseen_services": [
+    "auth-api",
+    "invoice-api",
+    "loyalty-api",
+    "profile-api",
+    "returns-api"
+  ],
+  "training_rows": 619171,
+  "training_positives": 123129,
+  "negative_fraction": 0.05,
+  "search_fraction": 0.3,
+  "note": "calibration and threshold are fitted on the validation day, so validation metrics are in-sample for them; the honest numbers come from the single test scoring at the ML gate",
+  "candidates": {
+    "isolation_forest": {
+      "params": {
+        "n_estimators": 100,
+        "max_samples": 2826,
+        "max_features": 0.8005575058716043
+      },
+      "search": [
+        {
+          "params": {
+            "n_estimators": 150,
+            "max_samples": 3573,
+            "max_features": 0.8659969709057025
+          },
+          "pr_auc_folds": [
+            0.8925971132138096,
+            0.9056220453998554
+          ],
+          "pr_auc": 0.8991095793068324
+        },
+        {
+          "params": {
+            "n_estimators": 200,
+            "max_samples": 394,
+            "max_features": 0.5779972601681014
+          },
+          "pr_auc_folds": [
+            0.8770654650308917,
+            0.8945663291541647
+          ],
+          "pr_auc": 0.8858158970925282
+        },
+        {
+          "params": {
+            "n_estimators": 100,
+            "max_samples": 2826,
+            "max_features": 0.8005575058716043
+          },
+          "pr_auc_folds": [
+            0.9164163015495286,
+            0.9143779007796725
+          ],
+          "pr_auc": 0.9153971011646005
+        },
+        {
+          "params": {
+            "n_estimators": 250,
+            "max_samples": 271,
+            "max_features": 0.9849549260809971
+          },
+          "pr_auc_folds": [
+            0.860230136276506,
+            0.8913804394402234
+          ],
+          "pr_auc": 0.8758052878583646
+        }
+      ],
+      "threshold": {
+        "value": 0.8656716417910447,
+        "precision": 0.9274193548387096,
+        "recall": 0.009209577961079523,
+        "feasible": true
+      },
+      "episode_policy": {
+        "openK": 5,
+        "openN": 5,
+        "closeN": 8,
+        "feasible": false,
+        "trace": [
+          {
+            "policy": {
+              "open_k": 3,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 0.007246376811594203,
+            "lead_time_median_s": 121.182,
+            "lead_time_p10_s": 121.182,
+            "false_alerts": 1,
+            "false_alerts_per_100_instance_days": 0.34049324361142425
+          },
+          {
+            "policy": {
+              "open_k": 4,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 0.0,
+            "lead_time_median_s": null,
+            "lead_time_p10_s": null,
+            "false_alerts": 1,
+            "false_alerts_per_100_instance_days": 0.34049324361142425
+          },
+          {
+            "policy": {
+              "open_k": 5,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 0.0,
+            "lead_time_median_s": null,
+            "lead_time_p10_s": null,
+            "false_alerts": 0,
+            "false_alerts_per_100_instance_days": 0.0
+          },
+          {
+            "policy": {
+              "open_k": 6,
+              "open_n": 8,
+              "close_n": 8
+            },
+            "incident_recall": 0.0,
+            "lead_time_median_s": null,
+            "lead_time_p10_s": null,
+            "false_alerts": 0,
+            "false_alerts_per_100_instance_days": 0.0
+          },
+          {
+            "policy": {
+              "open_k": 8,
+              "open_n": 10,
+              "close_n": 8
+            },
+            "incident_recall": 0.0,
+            "lead_time_median_s": null,
+            "lead_time_p10_s": null,
+            "false_alerts": 0,
+            "false_alerts_per_100_instance_days": 0.0
+          },
+          {
+            "policy": {
+              "open_k": 10,
+              "open_n": 12,
+              "close_n": 8
+            },
+            "incident_recall": 0.0,
+            "lead_time_median_s": null,
+            "lead_time_p10_s": null,
+            "false_alerts": 0,
+            "false_alerts_per_100_instance_days": 0.0
+          },
+          {
+            "policy": {
+              "open_k": 12,
+              "open_n": 15,
+              "close_n": 8
+            },
+            "incident_recall": 0.0,
+            "lead_time_median_s": null,
+            "lead_time_p10_s": null,
+            "false_alerts": 0,
+            "false_alerts_per_100_instance_days": 0.0
+          }
+        ]
+      },
+      "val": {
+        "event": {
+          "rows": 1645419,
+          "positives": 12487,
+          "prevalence": 0.007588948468444816,
+          "pr_auc": 0.48179277897940737,
+          "precision": 0.9274193548387096,
+          "recall": 0.009209577961079523,
+          "f1": 0.018238046150186343,
+          "fpr": 5.511558350255859e-06,
+          "balanced_accuracy": 0.5046020332013647,
+          "mcc": 0.0920153150578775,
+          "accuracy": 0.9924754728127,
+          "ece": 2.705613189315255e-05
+        },
+        "episode": {
+          "incidents": 138,
+          "detected": 0,
+          "incident_recall": 0.0,
+          "lead_time_median_s": null,
+          "lead_time_p10_s": null,
+          "episodes": 5,
+          "false_alerts": 0,
+          "instance_days": 293.692,
+          "false_alerts_per_100_instance_days": 0.0,
+          "recall_by_scenario": {
+            "S1": 0.0,
+            "S2": 0.0,
+            "S3": 0.0,
+            "S4": 0.0,
+            "S5": 0.0,
+            "S6": 0.0
+          },
+          "ci95": {
+            "incident_recall": [
+              0.0,
+              0.0
+            ],
+            "lead_time_median_s": [
+              null,
+              null
+            ],
+            "lead_time_p10_s": [
+              null,
+              null
+            ]
+          }
+        },
+        "outcomes": [
+          {
+            "incident_id": "S5-20261213-0011",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0008",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0128",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0016",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0125",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0122",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0028",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0055",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0068",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0004",
+            "scenario": "S6",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0145",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0057",
+            "scenario": "S2",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0100",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0059",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0143",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0149",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0150",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0123",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0112",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0110",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0035",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0001",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0078",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0022",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0064",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0038",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0033",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0091",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0013",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0153",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0039",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0012",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0116",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0130",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0058",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0019",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0133",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0160",
+            "scenario": "S6",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0089",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0109",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0070",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0007",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0107",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0134",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0132",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0061",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0097",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0024",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0135",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0146",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0072",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0126",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0094",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0069",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0117",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0021",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0000",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0087",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0031",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0152",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0027",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0037",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0073",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0162",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0096",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0017",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0036",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0005",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0136",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0053",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0104",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0015",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0095",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0124",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0113",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0080",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0142",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0088",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0077",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0051",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0065",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0030",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0056",
+            "scenario": "S5",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0105",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0127",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0046",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0014",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0118",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0139",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0147",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0120",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0151",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0071",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0157",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0044",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0085",
+            "scenario": "S5",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0092",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0009",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0043",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0076",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0119",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0121",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0018",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0082",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0049",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0106",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0154",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0083",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0114",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0050",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0062",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0079",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0140",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0093",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0086",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0023",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0042",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0099",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0084",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0138",
+            "scenario": "S2",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0144",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0074",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0006",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0040",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0148",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0101",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0111",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0045",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0020",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0075",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0002",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0067",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0029",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0108",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0141",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0066",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0090",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": false,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0115",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": false,
+            "lead_time_s": null
+          }
+        ],
+        "split": "val",
+        "rows": 1657868,
+        "instances": 300
+      },
+      "val_pr_auc": 0.48179277897940737,
+      "within_budget": false
+    },
+    "logistic_regression": {
+      "params": {
+        "alpha": 0.17073967431528117
+      },
+      "search": [
+        {
+          "params": {
+            "alpha": 3.14891164795686
+          },
+          "pr_auc_folds": [
+            0.9868680843621018,
+            0.9892258436089781
+          ],
+          "pr_auc": 0.98804696398554
+        },
+        {
+          "params": {
+            "alpha": 635.1221010640695
+          },
+          "pr_auc_folds": [
+            0.9583344109474882,
+            0.9739944495786869
+          ],
+          "pr_auc": 0.9661644302630875
+        },
+        {
+          "params": {
+            "alpha": 84.71801418819973
+          },
+          "pr_auc_folds": [
+            0.9724213340691072,
+            0.9828780960034752
+          ],
+          "pr_auc": 0.9776497150362913
+        },
+        {
+          "params": {
+            "alpha": 24.81040974867808
+          },
+          "pr_auc_folds": [
+            0.9795332733444202,
+            0.9861127275129106
+          ],
+          "pr_auc": 0.9828230004286653
+        },
+        {
+          "params": {
+            "alpha": 0.4207988669606635
+          },
+          "pr_auc_folds": [
+            0.9897193380524798,
+            0.990572973425166
+          ],
+          "pr_auc": 0.9901461557388229
+        },
+        {
+          "params": {
+            "alpha": 0.42070539502879356
+          },
+          "pr_auc_folds": [
+            0.9896189448688951,
+            0.9906073461126071
+          ],
+          "pr_auc": 0.9901131454907511
+        },
+        {
+          "params": {
+            "alpha": 0.17073967431528117
+          },
+          "pr_auc_folds": [
+            0.9901723781153794,
+            0.990786321110259
+          ],
+          "pr_auc": 0.9904793496128192
+        },
+        {
+          "params": {
+            "alpha": 291.5443189153751
+          },
+          "pr_auc_folds": [
+            0.963923631224526,
+            0.9780514406108016
+          ],
+          "pr_auc": 0.9709875359176638
+        }
+      ],
+      "threshold": {
+        "value": 0.06723891943693161,
+        "precision": 0.9074340164864252,
+        "recall": 0.9609193561303756,
+        "feasible": true
+      },
+      "episode_policy": {
+        "openK": 12,
+        "openN": 15,
+        "closeN": 8,
+        "feasible": false,
+        "trace": [
+          {
+            "policy": {
+              "open_k": 3,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 760.103,
+            "lead_time_p10_s": 298.3048,
+            "false_alerts": 46,
+            "false_alerts_per_100_instance_days": 15.662689206125515
+          },
+          {
+            "policy": {
+              "open_k": 4,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 744.574,
+            "lead_time_p10_s": 282.9864,
+            "false_alerts": 33,
+            "false_alerts_per_100_instance_days": 11.236277039177
+          },
+          {
+            "policy": {
+              "open_k": 5,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 730.15,
+            "lead_time_p10_s": 267.9362,
+            "false_alerts": 24,
+            "false_alerts_per_100_instance_days": 8.171837846674181
+          },
+          {
+            "policy": {
+              "open_k": 6,
+              "open_n": 8,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 714.496,
+            "lead_time_p10_s": 252.6278,
+            "false_alerts": 27,
+            "false_alerts_per_100_instance_days": 9.193317577508454
+          },
+          {
+            "policy": {
+              "open_k": 8,
+              "open_n": 10,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 685.304,
+            "lead_time_p10_s": 221.918,
+            "false_alerts": 21,
+            "false_alerts_per_100_instance_days": 7.150358115839909
+          },
+          {
+            "policy": {
+              "open_k": 10,
+              "open_n": 12,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 654.559,
+            "lead_time_p10_s": 191.9086,
+            "false_alerts": 16,
+            "false_alerts_per_100_instance_days": 5.447891897782788
+          },
+          {
+            "policy": {
+              "open_k": 12,
+              "open_n": 15,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 624.603,
+            "lead_time_p10_s": 162.068,
+            "false_alerts": 12,
+            "false_alerts_per_100_instance_days": 4.085918923337091
+          }
+        ]
+      },
+      "val": {
+        "event": {
+          "rows": 1645419,
+          "positives": 12487,
+          "prevalence": 0.007588948468444816,
+          "pr_auc": 0.9754912963468969,
+          "precision": 0.9149763611407656,
+          "recall": 0.9609193561303756,
+          "f1": 0.9373852583883442,
+          "fpr": 0.0006828208400594759,
+          "balanced_accuracy": 0.9801182676451581,
+          "mcc": 0.9371801614380011,
+          "accuracy": 0.9990257800596687,
+          "ece": 4.645802477439049e-05
+        },
+        "episode": {
+          "incidents": 138,
+          "detected": 138,
+          "incident_recall": 1.0,
+          "lead_time_median_s": 624.603,
+          "lead_time_p10_s": 162.068,
+          "episodes": 150,
+          "false_alerts": 12,
+          "instance_days": 293.692,
+          "false_alerts_per_100_instance_days": 4.085918923337091,
+          "recall_by_scenario": {
+            "S1": 1.0,
+            "S2": 1.0,
+            "S3": 1.0,
+            "S4": 1.0,
+            "S5": 1.0,
+            "S6": 1.0
+          },
+          "ci95": {
+            "incident_recall": [
+              1.0,
+              1.0
+            ],
+            "lead_time_median_s": [
+              503.9561,
+              698.1938375
+            ],
+            "lead_time_p10_s": [
+              103.890905,
+              222.296
+            ]
+          }
+        },
+        "outcomes": [
+          {
+            "incident_id": "S5-20261213-0011",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 717.933
+          },
+          {
+            "incident_id": "S2-20261213-0008",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 218.204
+          },
+          {
+            "incident_id": "S4-20261213-0128",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 694.393
+          },
+          {
+            "incident_id": "S4-20261213-0016",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 482.868
+          },
+          {
+            "incident_id": "S1-20261213-0125",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1260.503
+          },
+          {
+            "incident_id": "S1-20261213-0122",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1191.162
+          },
+          {
+            "incident_id": "S2-20261213-0028",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 227.826
+          },
+          {
+            "incident_id": "S5-20261213-0055",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 550.698
+          },
+          {
+            "incident_id": "S6-20261213-0068",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 97.01
+          },
+          {
+            "incident_id": "S6-20261213-0004",
+            "scenario": "S6",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0145",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1294.052
+          },
+          {
+            "incident_id": "S2-20261213-0057",
+            "scenario": "S2",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0100",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1278.136
+          },
+          {
+            "incident_id": "S4-20261213-0059",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1019.373
+          },
+          {
+            "incident_id": "S2-20261213-0143",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 326.126
+          },
+          {
+            "incident_id": "S1-20261213-0149",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1065.249
+          },
+          {
+            "incident_id": "S6-20261213-0150",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 840.001
+          },
+          {
+            "incident_id": "S1-20261213-0123",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0112",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1079.617
+          },
+          {
+            "incident_id": "S5-20261213-0110",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 721.352
+          },
+          {
+            "incident_id": "S4-20261213-0035",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 875.264
+          },
+          {
+            "incident_id": "S2-20261213-0001",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 626.828
+          },
+          {
+            "incident_id": "S3-20261213-0078",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 884.172
+          },
+          {
+            "incident_id": "S6-20261213-0022",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 122.732
+          },
+          {
+            "incident_id": "S1-20261213-0064",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1404.484
+          },
+          {
+            "incident_id": "S3-20261213-0038",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 805.673
+          },
+          {
+            "incident_id": "S6-20261213-0033",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 99.101
+          },
+          {
+            "incident_id": "S4-20261213-0091",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0013",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0153",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0039",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1024.016
+          },
+          {
+            "incident_id": "S1-20261213-0012",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 763.839
+          },
+          {
+            "incident_id": "S1-20261213-0116",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 706.896
+          },
+          {
+            "incident_id": "S2-20261213-0130",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 103.271
+          },
+          {
+            "incident_id": "S3-20261213-0058",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0019",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 343.124
+          },
+          {
+            "incident_id": "S4-20261213-0133",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0160",
+            "scenario": "S6",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0089",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 421.556
+          },
+          {
+            "incident_id": "S3-20261213-0109",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 498.961
+          },
+          {
+            "incident_id": "S4-20261213-0070",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 685.457
+          },
+          {
+            "incident_id": "S4-20261213-0007",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 996.893
+          },
+          {
+            "incident_id": "S1-20261213-0107",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 429.3
+          },
+          {
+            "incident_id": "S5-20261213-0134",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 186.363
+          },
+          {
+            "incident_id": "S4-20261213-0132",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 838.595
+          },
+          {
+            "incident_id": "S2-20261213-0061",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 419.641
+          },
+          {
+            "incident_id": "S6-20261213-0097",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1235.933
+          },
+          {
+            "incident_id": "S4-20261213-0024",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 279.508
+          },
+          {
+            "incident_id": "S5-20261213-0135",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 59.225
+          },
+          {
+            "incident_id": "S4-20261213-0146",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 646.982
+          },
+          {
+            "incident_id": "S4-20261213-0072",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 631.943
+          },
+          {
+            "incident_id": "S5-20261213-0126",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 750.001
+          },
+          {
+            "incident_id": "S6-20261213-0094",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1061.8
+          },
+          {
+            "incident_id": "S5-20261213-0069",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 163.085
+          },
+          {
+            "incident_id": "S5-20261213-0117",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 540.447
+          },
+          {
+            "incident_id": "S1-20261213-0021",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0000",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 336.807
+          },
+          {
+            "incident_id": "S2-20261213-0087",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 222.571
+          },
+          {
+            "incident_id": "S3-20261213-0031",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 509.982
+          },
+          {
+            "incident_id": "S1-20261213-0152",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1388.226
+          },
+          {
+            "incident_id": "S2-20261213-0027",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 611.538
+          },
+          {
+            "incident_id": "S4-20261213-0037",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 251.323
+          },
+          {
+            "incident_id": "S5-20261213-0073",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 478.41
+          },
+          {
+            "incident_id": "S6-20261213-0162",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1016.886
+          },
+          {
+            "incident_id": "S4-20261213-0096",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 819.438
+          },
+          {
+            "incident_id": "S2-20261213-0017",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 294.854
+          },
+          {
+            "incident_id": "S2-20261213-0036",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 222.296
+          },
+          {
+            "incident_id": "S2-20261213-0005",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 509.07
+          },
+          {
+            "incident_id": "S3-20261213-0136",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 915.001
+          },
+          {
+            "incident_id": "S6-20261213-0053",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 878.881
+          },
+          {
+            "incident_id": "S3-20261213-0104",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 543.763
+          },
+          {
+            "incident_id": "S1-20261213-0015",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1080.205
+          },
+          {
+            "incident_id": "S4-20261213-0095",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 905.15
+          },
+          {
+            "incident_id": "S6-20261213-0124",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 614.532
+          },
+          {
+            "incident_id": "S1-20261213-0113",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0080",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 109.629
+          },
+          {
+            "incident_id": "S2-20261213-0142",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 202.439
+          },
+          {
+            "incident_id": "S5-20261213-0088",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 217.486
+          },
+          {
+            "incident_id": "S5-20261213-0077",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 580.289
+          },
+          {
+            "incident_id": "S3-20261213-0051",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 701.869
+          },
+          {
+            "incident_id": "S4-20261213-0065",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 815.216
+          },
+          {
+            "incident_id": "S6-20261213-0030",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 158.0
+          },
+          {
+            "incident_id": "S5-20261213-0056",
+            "scenario": "S5",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0105",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 199.031
+          },
+          {
+            "incident_id": "S3-20261213-0127",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 351.476
+          },
+          {
+            "incident_id": "S2-20261213-0046",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 274.191
+          },
+          {
+            "incident_id": "S2-20261213-0014",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 671.203
+          },
+          {
+            "incident_id": "S4-20261213-0118",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 373.092
+          },
+          {
+            "incident_id": "S6-20261213-0139",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 82.526
+          },
+          {
+            "incident_id": "S1-20261213-0147",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0120",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 395.159
+          },
+          {
+            "incident_id": "S5-20261213-0151",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 252.284
+          },
+          {
+            "incident_id": "S1-20261213-0071",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1122.206
+          },
+          {
+            "incident_id": "S1-20261213-0157",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 794.157
+          },
+          {
+            "incident_id": "S2-20261213-0044",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 713.203
+          },
+          {
+            "incident_id": "S5-20261213-0085",
+            "scenario": "S5",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0092",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 645.815
+          },
+          {
+            "incident_id": "S4-20261213-0009",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 286.075
+          },
+          {
+            "incident_id": "S4-20261213-0043",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 924.602
+          },
+          {
+            "incident_id": "S4-20261213-0076",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 795.313
+          },
+          {
+            "incident_id": "S6-20261213-0119",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 842.732
+          },
+          {
+            "incident_id": "S3-20261213-0121",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 689.522
+          },
+          {
+            "incident_id": "S3-20261213-0018",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 911.118
+          },
+          {
+            "incident_id": "S2-20261213-0082",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 265.196
+          },
+          {
+            "incident_id": "S3-20261213-0049",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 494.006
+          },
+          {
+            "incident_id": "S4-20261213-0106",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0154",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 496.199
+          },
+          {
+            "incident_id": "S4-20261213-0083",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 642.131
+          },
+          {
+            "incident_id": "S5-20261213-0114",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 220.407
+          },
+          {
+            "incident_id": "S4-20261213-0050",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 147.586
+          },
+          {
+            "incident_id": "S3-20261213-0062",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 600.314
+          },
+          {
+            "incident_id": "S4-20261213-0079",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 806.915
+          },
+          {
+            "incident_id": "S4-20261213-0140",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 931.794
+          },
+          {
+            "incident_id": "S1-20261213-0093",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1185.774
+          },
+          {
+            "incident_id": "S4-20261213-0086",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 475.104
+          },
+          {
+            "incident_id": "S6-20261213-0023",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 177.969
+          },
+          {
+            "incident_id": "S3-20261213-0042",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 363.998
+          },
+          {
+            "incident_id": "S5-20261213-0099",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 624.603
+          },
+          {
+            "incident_id": "S3-20261213-0084",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0138",
+            "scenario": "S2",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0144",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 909.782
+          },
+          {
+            "incident_id": "S1-20261213-0074",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1015.561
+          },
+          {
+            "incident_id": "S2-20261213-0006",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 80.518
+          },
+          {
+            "incident_id": "S3-20261213-0040",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 766.196
+          },
+          {
+            "incident_id": "S6-20261213-0148",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 776.568
+          },
+          {
+            "incident_id": "S6-20261213-0101",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1169.595
+          },
+          {
+            "incident_id": "S5-20261213-0111",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 250.844
+          },
+          {
+            "incident_id": "S2-20261213-0045",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 446.713
+          },
+          {
+            "incident_id": "S2-20261213-0020",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 634.999
+          },
+          {
+            "incident_id": "S4-20261213-0075",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 551.221
+          },
+          {
+            "incident_id": "S2-20261213-0002",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 85.535
+          },
+          {
+            "incident_id": "S4-20261213-0067",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 494.209
+          },
+          {
+            "incident_id": "S4-20261213-0029",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0108",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 957.799
+          },
+          {
+            "incident_id": "S6-20261213-0141",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 724.684
+          },
+          {
+            "incident_id": "S6-20261213-0066",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 131.712
+          },
+          {
+            "incident_id": "S4-20261213-0090",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0115",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1087.562
+          }
+        ],
+        "split": "val",
+        "rows": 1657868,
+        "instances": 300
+      },
+      "val_pr_auc": 0.9754912963468969,
+      "serving": {
+        "p50_ms": 1.738599967211485,
+        "p99_ms": 14.8001149832271,
+        "artefact_bytes": 4758.0
+      },
+      "within_budget": true
+    },
+    "random_forest": {
+      "params": {
+        "n_estimators": 150,
+        "max_depth": 13,
+        "min_samples_leaf": 5,
+        "max_features": 0.4879639408647978
+      },
+      "search": [
+        {
+          "params": {
+            "n_estimators": 100,
+            "max_depth": 16,
+            "min_samples_leaf": 44,
+            "max_features": 0.3394633936788146
+          },
+          "pr_auc_folds": [
+            0.9901796043058028,
+            0.9895349142371235
+          ],
+          "pr_auc": 0.9898572592714632
+        },
+        {
+          "params": {
+            "n_estimators": 50,
+            "max_depth": 7,
+            "min_samples_leaf": 5,
+            "max_features": 0.4464704583099741
+          },
+          "pr_auc_folds": [
+            0.9879056437321201,
+            0.986427761961602
+          ],
+          "pr_auc": 0.987166702846861
+        },
+        {
+          "params": {
+            "n_estimators": 150,
+            "max_depth": 13,
+            "min_samples_leaf": 5,
+            "max_features": 0.4879639408647978
+          },
+          "pr_auc_folds": [
+            0.9909565817672702,
+            0.989403531630886
+          ],
+          "pr_auc": 0.9901800566990782
+        },
+        {
+          "params": {
+            "n_estimators": 200,
+            "max_depth": 8,
+            "min_samples_leaf": 8,
+            "max_features": 0.17336180394137352
+          },
+          "pr_auc_folds": [
+            0.988109692052325,
+            0.9878860635847782
+          ],
+          "pr_auc": 0.9879978778185516
+        },
+        {
+          "params": {
+            "n_estimators": 100,
+            "max_depth": 11,
+            "min_samples_leaf": 17,
+            "max_features": 0.21649165607921678
+          },
+          "pr_auc_folds": [
+            0.9893524147266768,
+            0.9886488932120393
+          ],
+          "pr_auc": 0.9890006539693581
+        }
+      ],
+      "threshold": {
+        "value": 0.050397877984084884,
+        "precision": 0.9295086969789441,
+        "recall": 0.9757347641547209,
+        "feasible": true
+      },
+      "episode_policy": {
+        "openK": 8,
+        "openN": 10,
+        "closeN": 8,
+        "feasible": true,
+        "trace": [
+          {
+            "policy": {
+              "open_k": 3,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 760.217,
+            "lead_time_p10_s": 306.96040000000005,
+            "false_alerts": 21,
+            "false_alerts_per_100_instance_days": 7.150358115839909
+          },
+          {
+            "policy": {
+              "open_k": 4,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 745.088,
+            "lead_time_p10_s": 292.0774,
+            "false_alerts": 9,
+            "false_alerts_per_100_instance_days": 3.0644391925028183
+          },
+          {
+            "policy": {
+              "open_k": 5,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 719.021,
+            "lead_time_p10_s": 276.90740000000005,
+            "false_alerts": 2,
+            "false_alerts_per_100_instance_days": 0.6809864872228485
+          },
+          {
+            "policy": {
+              "open_k": 6,
+              "open_n": 8,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 715.473,
+            "lead_time_p10_s": 261.0016,
+            "false_alerts": 4,
+            "false_alerts_per_100_instance_days": 1.361972974445697
+          },
+          {
+            "policy": {
+              "open_k": 8,
+              "open_n": 10,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 685.333,
+            "lead_time_p10_s": 231.31940000000003,
+            "false_alerts": 1,
+            "false_alerts_per_100_instance_days": 0.34049324361142425
+          },
+          {
+            "policy": {
+              "open_k": 10,
+              "open_n": 12,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 654.965,
+            "lead_time_p10_s": 200.39960000000002,
+            "false_alerts": 0,
+            "false_alerts_per_100_instance_days": 0.0
+          },
+          {
+            "policy": {
+              "open_k": 12,
+              "open_n": 15,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 625.565,
+            "lead_time_p10_s": 170.16020000000003,
+            "false_alerts": 0,
+            "false_alerts_per_100_instance_days": 0.0
+          }
+        ]
+      },
+      "val": {
+        "event": {
+          "rows": 1645419,
+          "positives": 12487,
+          "prevalence": 0.007588948468444816,
+          "pr_auc": 0.9826656180686079,
+          "precision": 0.9356473659960067,
+          "recall": 0.9757347641547209,
+          "f1": 0.9552706887765103,
+          "fpr": 0.0005131873219460455,
+          "balanced_accuracy": 0.9876107884163874,
+          "mcc": 0.9551347979742771,
+          "accuracy": 0.9993065596057904,
+          "ece": 4.3970420520492344e-05
+        },
+        "episode": {
+          "incidents": 138,
+          "detected": 138,
+          "incident_recall": 1.0,
+          "lead_time_median_s": 685.333,
+          "lead_time_p10_s": 231.31940000000003,
+          "episodes": 139,
+          "false_alerts": 1,
+          "instance_days": 293.692,
+          "false_alerts_per_100_instance_days": 0.34049324361142425,
+          "recall_by_scenario": {
+            "S1": 1.0,
+            "S2": 1.0,
+            "S3": 1.0,
+            "S4": 1.0,
+            "S5": 1.0,
+            "S6": 1.0
+          },
+          "ci95": {
+            "incident_recall": [
+              1.0,
+              1.0
+            ],
+            "lead_time_median_s": [
+              572.09,
+              780.577
+            ],
+            "lead_time_p10_s": [
+              173.884,
+              289.87620000000004
+            ]
+          }
+        },
+        "outcomes": [
+          {
+            "incident_id": "S5-20261213-0011",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 792.909
+          },
+          {
+            "incident_id": "S2-20261213-0008",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 278.489
+          },
+          {
+            "incident_id": "S4-20261213-0128",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 784.247
+          },
+          {
+            "incident_id": "S4-20261213-0016",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 572.09
+          },
+          {
+            "incident_id": "S1-20261213-0125",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1440.77
+          },
+          {
+            "incident_id": "S1-20261213-0122",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1236.222
+          },
+          {
+            "incident_id": "S2-20261213-0028",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 287.999
+          },
+          {
+            "incident_id": "S5-20261213-0055",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 640.548
+          },
+          {
+            "incident_id": "S6-20261213-0068",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 142.138
+          },
+          {
+            "incident_id": "S6-20261213-0004",
+            "scenario": "S6",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0145",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1369.739
+          },
+          {
+            "incident_id": "S2-20261213-0057",
+            "scenario": "S2",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0100",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1367.58
+          },
+          {
+            "incident_id": "S4-20261213-0059",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1139.999
+          },
+          {
+            "incident_id": "S2-20261213-0143",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 371.729
+          },
+          {
+            "incident_id": "S1-20261213-0149",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1155.664
+          },
+          {
+            "incident_id": "S6-20261213-0150",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 930.001
+          },
+          {
+            "incident_id": "S1-20261213-0123",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0112",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1259.956
+          },
+          {
+            "incident_id": "S5-20261213-0110",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 795.815
+          },
+          {
+            "incident_id": "S4-20261213-0035",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1025.035
+          },
+          {
+            "incident_id": "S2-20261213-0001",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 716.498
+          },
+          {
+            "incident_id": "S3-20261213-0078",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 899.429
+          },
+          {
+            "incident_id": "S6-20261213-0022",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 182.544
+          },
+          {
+            "incident_id": "S1-20261213-0064",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1494.274
+          },
+          {
+            "incident_id": "S3-20261213-0038",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 820.685
+          },
+          {
+            "incident_id": "S6-20261213-0033",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 173.884
+          },
+          {
+            "incident_id": "S4-20261213-0091",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0013",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0153",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0039",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1189.257
+          },
+          {
+            "incident_id": "S1-20261213-0012",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 778.918
+          },
+          {
+            "incident_id": "S1-20261213-0116",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 796.4
+          },
+          {
+            "incident_id": "S2-20261213-0130",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 162.812
+          },
+          {
+            "incident_id": "S3-20261213-0058",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0019",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 343.124
+          },
+          {
+            "incident_id": "S4-20261213-0133",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0160",
+            "scenario": "S6",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0089",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 496.907
+          },
+          {
+            "incident_id": "S3-20261213-0109",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 529.178
+          },
+          {
+            "incident_id": "S4-20261213-0070",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 880.11
+          },
+          {
+            "incident_id": "S4-20261213-0007",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1147.597
+          },
+          {
+            "incident_id": "S1-20261213-0107",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 519.935
+          },
+          {
+            "incident_id": "S5-20261213-0134",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 246.54
+          },
+          {
+            "incident_id": "S4-20261213-0132",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 958.027
+          },
+          {
+            "incident_id": "S2-20261213-0061",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 508.794
+          },
+          {
+            "incident_id": "S6-20261213-0097",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1265.599
+          },
+          {
+            "incident_id": "S4-20261213-0024",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 413.746
+          },
+          {
+            "incident_id": "S5-20261213-0135",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 134.179
+          },
+          {
+            "incident_id": "S4-20261213-0146",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 736.811
+          },
+          {
+            "incident_id": "S4-20261213-0072",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 811.104
+          },
+          {
+            "incident_id": "S5-20261213-0126",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 840.001
+          },
+          {
+            "incident_id": "S6-20261213-0094",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1151.468
+          },
+          {
+            "incident_id": "S5-20261213-0069",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 238.415
+          },
+          {
+            "incident_id": "S5-20261213-0117",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 615.923
+          },
+          {
+            "incident_id": "S1-20261213-0021",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0000",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 457.064
+          },
+          {
+            "incident_id": "S2-20261213-0087",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 297.385
+          },
+          {
+            "incident_id": "S3-20261213-0031",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 509.982
+          },
+          {
+            "incident_id": "S1-20261213-0152",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1448.267
+          },
+          {
+            "incident_id": "S2-20261213-0027",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 716.276
+          },
+          {
+            "incident_id": "S4-20261213-0037",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 371.34
+          },
+          {
+            "incident_id": "S5-20261213-0073",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 552.902
+          },
+          {
+            "incident_id": "S6-20261213-0162",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1061.689
+          },
+          {
+            "incident_id": "S4-20261213-0096",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 954.934
+          },
+          {
+            "incident_id": "S2-20261213-0017",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 369.757
+          },
+          {
+            "incident_id": "S2-20261213-0036",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 297.403
+          },
+          {
+            "incident_id": "S2-20261213-0005",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 614.229
+          },
+          {
+            "incident_id": "S3-20261213-0136",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 900.118
+          },
+          {
+            "incident_id": "S6-20261213-0053",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 983.871
+          },
+          {
+            "incident_id": "S3-20261213-0104",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 543.763
+          },
+          {
+            "incident_id": "S1-20261213-0015",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1110.081
+          },
+          {
+            "incident_id": "S4-20261213-0095",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1086.063
+          },
+          {
+            "incident_id": "S6-20261213-0124",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 674.158
+          },
+          {
+            "incident_id": "S1-20261213-0113",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0080",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 184.667
+          },
+          {
+            "incident_id": "S2-20261213-0142",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 247.46
+          },
+          {
+            "incident_id": "S5-20261213-0088",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 322.247
+          },
+          {
+            "incident_id": "S5-20261213-0077",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 685.333
+          },
+          {
+            "incident_id": "S3-20261213-0051",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 657.034
+          },
+          {
+            "incident_id": "S4-20261213-0065",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 980.484
+          },
+          {
+            "incident_id": "S6-20261213-0030",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 202.937
+          },
+          {
+            "incident_id": "S5-20261213-0056",
+            "scenario": "S5",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0105",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 274.094
+          },
+          {
+            "incident_id": "S3-20261213-0127",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 366.531
+          },
+          {
+            "incident_id": "S2-20261213-0046",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 349.441
+          },
+          {
+            "incident_id": "S2-20261213-0014",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 746.268
+          },
+          {
+            "incident_id": "S4-20261213-0118",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 508.53
+          },
+          {
+            "incident_id": "S6-20261213-0139",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 142.867
+          },
+          {
+            "incident_id": "S1-20261213-0147",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0120",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 455.056
+          },
+          {
+            "incident_id": "S5-20261213-0151",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 342.36
+          },
+          {
+            "incident_id": "S1-20261213-0071",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1122.206
+          },
+          {
+            "incident_id": "S1-20261213-0157",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 868.914
+          },
+          {
+            "incident_id": "S2-20261213-0044",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 772.885
+          },
+          {
+            "incident_id": "S5-20261213-0085",
+            "scenario": "S5",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0092",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 780.577
+          },
+          {
+            "incident_id": "S4-20261213-0009",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 405.972
+          },
+          {
+            "incident_id": "S4-20261213-0043",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1074.781
+          },
+          {
+            "incident_id": "S4-20261213-0076",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 870.001
+          },
+          {
+            "incident_id": "S6-20261213-0119",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 917.258
+          },
+          {
+            "incident_id": "S3-20261213-0121",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 659.376
+          },
+          {
+            "incident_id": "S3-20261213-0018",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 865.975
+          },
+          {
+            "incident_id": "S2-20261213-0082",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 324.248
+          },
+          {
+            "incident_id": "S3-20261213-0049",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 494.006
+          },
+          {
+            "incident_id": "S4-20261213-0106",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0154",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 571.55
+          },
+          {
+            "incident_id": "S4-20261213-0083",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 732.078
+          },
+          {
+            "incident_id": "S5-20261213-0114",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 280.848
+          },
+          {
+            "incident_id": "S4-20261213-0050",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 251.975
+          },
+          {
+            "incident_id": "S3-20261213-0062",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 600.314
+          },
+          {
+            "incident_id": "S4-20261213-0079",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1046.175
+          },
+          {
+            "incident_id": "S4-20261213-0140",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1066.82
+          },
+          {
+            "incident_id": "S1-20261213-0093",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1350.532
+          },
+          {
+            "incident_id": "S4-20261213-0086",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 609.758
+          },
+          {
+            "incident_id": "S6-20261213-0023",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 177.969
+          },
+          {
+            "incident_id": "S3-20261213-0042",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 379.124
+          },
+          {
+            "incident_id": "S5-20261213-0099",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 760.103
+          },
+          {
+            "incident_id": "S3-20261213-0084",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0138",
+            "scenario": "S2",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0144",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1014.496
+          },
+          {
+            "incident_id": "S1-20261213-0074",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1135.921
+          },
+          {
+            "incident_id": "S2-20261213-0006",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 125.12
+          },
+          {
+            "incident_id": "S3-20261213-0040",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 766.196
+          },
+          {
+            "incident_id": "S6-20261213-0148",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 851.653
+          },
+          {
+            "incident_id": "S6-20261213-0101",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1229.947
+          },
+          {
+            "incident_id": "S5-20261213-0111",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 311.366
+          },
+          {
+            "incident_id": "S2-20261213-0045",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 566.983
+          },
+          {
+            "incident_id": "S2-20261213-0020",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 710.5
+          },
+          {
+            "incident_id": "S4-20261213-0075",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 671.617
+          },
+          {
+            "incident_id": "S2-20261213-0002",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 160.577
+          },
+          {
+            "incident_id": "S4-20261213-0067",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 553.535
+          },
+          {
+            "incident_id": "S4-20261213-0029",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0108",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 927.377
+          },
+          {
+            "incident_id": "S6-20261213-0141",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 784.459
+          },
+          {
+            "incident_id": "S6-20261213-0066",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 192.092
+          },
+          {
+            "incident_id": "S4-20261213-0090",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0115",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1222.753
+          }
+        ],
+        "split": "val",
+        "rows": 1657868,
+        "instances": 300
+      },
+      "val_pr_auc": 0.9826656180686079,
+      "serving": {
+        "p50_ms": 48.24584996094927,
+        "p99_ms": 205.3890410624441,
+        "artefact_bytes": 19572326.0
+      },
+      "within_budget": false
+    },
+    "hist_gradient_boosting": {
+      "params": {
+        "learning_rate": 0.03051362379613698,
+        "max_leaf_nodes": 17,
+        "min_samples_leaf": 267,
+        "l2_regularization": 0.10129197956845731,
+        "max_iter": 300
+      },
+      "search": [
+        {
+          "params": {
+            "learning_rate": 0.05514718587869894,
+            "max_leaf_nodes": 61,
+            "min_samples_leaf": 178,
+            "l2_regularization": 0.09846738873614563,
+            "max_iter": 150
+          },
+          "pr_auc_folds": [
+            0.9919240458618225,
+            0.9911817854323823
+          ],
+          "pr_auc": 0.9915529156471024
+        },
+        {
+          "params": {
+            "learning_rate": 0.03051362379613698,
+            "max_leaf_nodes": 17,
+            "min_samples_leaf": 267,
+            "l2_regularization": 0.10129197956845731,
+            "max_iter": 300
+          },
+          "pr_auc_folds": [
+            0.9920347265816892,
+            0.9914342686881307
+          ],
+          "pr_auc": 0.99173449763491
+        },
+        {
+          "params": {
+            "learning_rate": 0.021146536167031597,
+            "max_leaf_nodes": 62,
+            "min_samples_leaf": 241,
+            "l2_regularization": 0.0011526449540315614,
+            "max_iter": 150
+          },
+          "pr_auc_folds": [
+            0.9911435794717678,
+            0.9902613980103054
+          ],
+          "pr_auc": 0.9907024887410366
+        },
+        {
+          "params": {
+            "learning_rate": 0.03286475783941524,
+            "max_leaf_nodes": 29,
+            "min_samples_leaf": 95,
+            "l2_regularization": 0.01444525102276306,
+            "max_iter": 200
+          },
+          "pr_auc_folds": [
+            0.9920735032852018,
+            0.991191482168734
+          ],
+          "pr_auc": 0.991632492726968
+        },
+        {
+          "params": {
+            "learning_rate": 0.10486361783805698,
+            "max_leaf_nodes": 21,
+            "min_samples_leaf": 47,
+            "l2_regularization": 0.006789053271698486,
+            "max_iter": 250
+          },
+          "pr_auc_folds": [
+            0.9912959043811823,
+            0.990724495297672
+          ],
+          "pr_auc": 0.9910101998394272
+        },
+        {
+          "params": {
+            "learning_rate": 0.16767510257004176,
+            "max_leaf_nodes": 24,
+            "min_samples_leaf": 92,
+            "l2_regularization": 0.09163741808778776,
+            "max_iter": 100
+          },
+          "pr_auc_folds": [
+            0.9914464165769018,
+            0.9904321532982664
+          ],
+          "pr_auc": 0.9909392849375841
+        },
+        {
+          "params": {
+            "learning_rate": 0.10364734587283783,
+            "max_leaf_nodes": 23,
+            "min_samples_leaf": 24,
+            "l2_regularization": 5.5517216852447255,
+            "max_iter": 400
+          },
+          "pr_auc_folds": [
+            0.9916531532429217,
+            0.9913416400067252
+          ],
+          "pr_auc": 0.9914973966248235
+        },
+        {
+          "params": {
+            "learning_rate": 0.17855789220062088,
+            "max_leaf_nodes": 29,
+            "min_samples_leaf": 26,
+            "l2_regularization": 0.2637333993381525,
+            "max_iter": 250
+          },
+          "pr_auc_folds": [
+            0.991344424609499,
+            0.991015362952573
+          ],
+          "pr_auc": 0.991179893781036
+        },
+        {
+          "params": {
+            "learning_rate": 0.027832876780755886,
+            "max_leaf_nodes": 39,
+            "min_samples_leaf": 22,
+            "l2_regularization": 3.5204810455260365,
+            "max_iter": 150
+          },
+          "pr_auc_folds": [
+            0.9918275084172772,
+            0.9907570452030567
+          ],
+          "pr_auc": 0.991292276810167
+        },
+        {
+          "params": {
+            "learning_rate": 0.12028643765567952,
+            "max_leaf_nodes": 30,
+            "min_samples_leaf": 94,
+            "l2_regularization": 0.05414413211338523,
+            "max_iter": 150
+          },
+          "pr_auc_folds": [
+            0.9915587761803615,
+            0.9906895287212767
+          ],
+          "pr_auc": 0.9911241524508191
+        }
+      ],
+      "threshold": {
+        "value": 0.05442176870748299,
+        "precision": 0.9011743851096832,
+        "recall": 0.9770961800272283,
+        "feasible": true
+      },
+      "episode_policy": {
+        "openK": 10,
+        "openN": 12,
+        "closeN": 8,
+        "feasible": true,
+        "trace": [
+          {
+            "policy": {
+              "open_k": 3,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 779.813,
+            "lead_time_p10_s": 306.13800000000003,
+            "false_alerts": 56,
+            "false_alerts_per_100_instance_days": 19.067621642239757
+          },
+          {
+            "policy": {
+              "open_k": 4,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 764.185,
+            "lead_time_p10_s": 291.36060000000003,
+            "false_alerts": 20,
+            "false_alerts_per_100_instance_days": 6.809864872228485
+          },
+          {
+            "policy": {
+              "open_k": 5,
+              "open_n": 5,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 749.26,
+            "lead_time_p10_s": 276.009,
+            "false_alerts": 6,
+            "false_alerts_per_100_instance_days": 2.0429594616685454
+          },
+          {
+            "policy": {
+              "open_k": 6,
+              "open_n": 8,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 734.279,
+            "lead_time_p10_s": 260.85040000000004,
+            "false_alerts": 7,
+            "false_alerts_per_100_instance_days": 2.3834527052799697
+          },
+          {
+            "policy": {
+              "open_k": 8,
+              "open_n": 10,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 701.869,
+            "lead_time_p10_s": 218.44740000000002,
+            "false_alerts": 3,
+            "false_alerts_per_100_instance_days": 1.0214797308342727
+          },
+          {
+            "policy": {
+              "open_k": 10,
+              "open_n": 12,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 671.154,
+            "lead_time_p10_s": 188.3724,
+            "false_alerts": 1,
+            "false_alerts_per_100_instance_days": 0.34049324361142425
+          },
+          {
+            "policy": {
+              "open_k": 12,
+              "open_n": 15,
+              "close_n": 8
+            },
+            "incident_recall": 1.0,
+            "lead_time_median_s": 641.055,
+            "lead_time_p10_s": 158.76980000000003,
+            "false_alerts": 1,
+            "false_alerts_per_100_instance_days": 0.34049324361142425
+          }
+        ]
+      },
+      "val": {
+        "event": {
+          "rows": 1645419,
+          "positives": 12487,
+          "prevalence": 0.007588948468444816,
+          "pr_auc": 0.9841058894616286,
+          "precision": 0.9067330558858502,
+          "recall": 0.9770961800272283,
+          "f1": 0.9406005473538142,
+          "fpr": 0.0007685561921745669,
+          "balanced_accuracy": 0.9881638119175269,
+          "mcc": 0.9407961678261954,
+          "accuracy": 0.9990634604316591,
+          "ece": 4.34868602742426e-05
+        },
+        "episode": {
+          "incidents": 138,
+          "detected": 138,
+          "incident_recall": 1.0,
+          "lead_time_median_s": 671.154,
+          "lead_time_p10_s": 188.3724,
+          "episodes": 139,
+          "false_alerts": 1,
+          "instance_days": 293.692,
+          "false_alerts_per_100_instance_days": 0.34049324361142425,
+          "recall_by_scenario": {
+            "S1": 1.0,
+            "S2": 1.0,
+            "S3": 1.0,
+            "S4": 1.0,
+            "S5": 1.0,
+            "S6": 1.0
+          },
+          "ci95": {
+            "incident_recall": [
+              1.0,
+              1.0
+            ],
+            "lead_time_median_s": [
+              543.01,
+              745.5095
+            ],
+            "lead_time_p10_s": [
+              138.692565,
+              249.3555175
+            ]
+          }
+        },
+        "outcomes": [
+          {
+            "incident_id": "S5-20261213-0011",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 747.754
+          },
+          {
+            "incident_id": "S2-20261213-0008",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 248.564
+          },
+          {
+            "incident_id": "S4-20261213-0128",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 738.943
+          },
+          {
+            "incident_id": "S4-20261213-0016",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 543.01
+          },
+          {
+            "incident_id": "S1-20261213-0125",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1440.77
+          },
+          {
+            "incident_id": "S1-20261213-0122",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1266.893
+          },
+          {
+            "incident_id": "S2-20261213-0028",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 242.863
+          },
+          {
+            "incident_id": "S5-20261213-0055",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 595.625
+          },
+          {
+            "incident_id": "S6-20261213-0068",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 112.671
+          },
+          {
+            "incident_id": "S6-20261213-0004",
+            "scenario": "S6",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0145",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1369.739
+          },
+          {
+            "incident_id": "S2-20261213-0057",
+            "scenario": "S2",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0100",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1337.962
+          },
+          {
+            "incident_id": "S4-20261213-0059",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1080.0
+          },
+          {
+            "incident_id": "S2-20261213-0143",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 356.373
+          },
+          {
+            "incident_id": "S1-20261213-0149",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1125.928
+          },
+          {
+            "incident_id": "S6-20261213-0150",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 900.465
+          },
+          {
+            "incident_id": "S1-20261213-0123",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0112",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1079.617
+          },
+          {
+            "incident_id": "S5-20261213-0110",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 751.438
+          },
+          {
+            "incident_id": "S4-20261213-0035",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 995.225
+          },
+          {
+            "incident_id": "S2-20261213-0001",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 686.334
+          },
+          {
+            "incident_id": "S3-20261213-0078",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 899.429
+          },
+          {
+            "incident_id": "S6-20261213-0022",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 137.256
+          },
+          {
+            "incident_id": "S1-20261213-0064",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1478.822
+          },
+          {
+            "incident_id": "S3-20261213-0038",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 761.251
+          },
+          {
+            "incident_id": "S6-20261213-0033",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 144.623
+          },
+          {
+            "incident_id": "S4-20261213-0091",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0013",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0153",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0039",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1173.53
+          },
+          {
+            "incident_id": "S1-20261213-0012",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 763.839
+          },
+          {
+            "incident_id": "S1-20261213-0116",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 766.769
+          },
+          {
+            "incident_id": "S2-20261213-0130",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 117.78
+          },
+          {
+            "incident_id": "S3-20261213-0058",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0019",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 343.124
+          },
+          {
+            "incident_id": "S4-20261213-0133",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S6-20261213-0160",
+            "scenario": "S6",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0089",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 466.887
+          },
+          {
+            "incident_id": "S3-20261213-0109",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 484.511
+          },
+          {
+            "incident_id": "S4-20261213-0070",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 865.266
+          },
+          {
+            "incident_id": "S4-20261213-0007",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1132.594
+          },
+          {
+            "incident_id": "S1-20261213-0107",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 489.277
+          },
+          {
+            "incident_id": "S5-20261213-0134",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 216.164
+          },
+          {
+            "incident_id": "S4-20261213-0132",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 928.191
+          },
+          {
+            "incident_id": "S2-20261213-0061",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 478.854
+          },
+          {
+            "incident_id": "S6-20261213-0097",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1265.599
+          },
+          {
+            "incident_id": "S4-20261213-0024",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 398.724
+          },
+          {
+            "incident_id": "S5-20261213-0135",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 104.698
+          },
+          {
+            "incident_id": "S4-20261213-0146",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 676.622
+          },
+          {
+            "incident_id": "S4-20261213-0072",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 736.157
+          },
+          {
+            "incident_id": "S5-20261213-0126",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 810.001
+          },
+          {
+            "incident_id": "S6-20261213-0094",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1121.995
+          },
+          {
+            "incident_id": "S5-20261213-0069",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 208.08
+          },
+          {
+            "incident_id": "S5-20261213-0117",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 570.641
+          },
+          {
+            "incident_id": "S1-20261213-0021",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0000",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 442.156
+          },
+          {
+            "incident_id": "S2-20261213-0087",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 281.662
+          },
+          {
+            "incident_id": "S3-20261213-0031",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 494.547
+          },
+          {
+            "incident_id": "S1-20261213-0152",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1418.077
+          },
+          {
+            "incident_id": "S2-20261213-0027",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 686.527
+          },
+          {
+            "incident_id": "S4-20261213-0037",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 281.361
+          },
+          {
+            "incident_id": "S5-20261213-0073",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 507.821
+          },
+          {
+            "incident_id": "S6-20261213-0162",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1076.495
+          },
+          {
+            "incident_id": "S4-20261213-0096",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 924.586
+          },
+          {
+            "incident_id": "S2-20261213-0017",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 339.412
+          },
+          {
+            "incident_id": "S2-20261213-0036",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 252.49
+          },
+          {
+            "incident_id": "S2-20261213-0005",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 583.819
+          },
+          {
+            "incident_id": "S3-20261213-0136",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 855.656
+          },
+          {
+            "incident_id": "S6-20261213-0053",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 953.417
+          },
+          {
+            "incident_id": "S3-20261213-0104",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 529.087
+          },
+          {
+            "incident_id": "S1-20261213-0015",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1080.205
+          },
+          {
+            "incident_id": "S4-20261213-0095",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 980.888
+          },
+          {
+            "incident_id": "S6-20261213-0124",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 644.472
+          },
+          {
+            "incident_id": "S1-20261213-0113",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0080",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 155.342
+          },
+          {
+            "incident_id": "S2-20261213-0142",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 232.415
+          },
+          {
+            "incident_id": "S5-20261213-0088",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 292.124
+          },
+          {
+            "incident_id": "S5-20261213-0077",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 639.906
+          },
+          {
+            "incident_id": "S3-20261213-0051",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 671.154
+          },
+          {
+            "incident_id": "S4-20261213-0065",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 889.587
+          },
+          {
+            "incident_id": "S6-20261213-0030",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 172.75
+          },
+          {
+            "incident_id": "S5-20261213-0056",
+            "scenario": "S5",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0105",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 229.756
+          },
+          {
+            "incident_id": "S3-20261213-0127",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 351.476
+          },
+          {
+            "incident_id": "S2-20261213-0046",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 304.019
+          },
+          {
+            "incident_id": "S2-20261213-0014",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 716.105
+          },
+          {
+            "incident_id": "S4-20261213-0118",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 463.994
+          },
+          {
+            "incident_id": "S6-20261213-0139",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 112.865
+          },
+          {
+            "incident_id": "S1-20261213-0147",
+            "scenario": "S1",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0120",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 470.757
+          },
+          {
+            "incident_id": "S5-20261213-0151",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 296.991
+          },
+          {
+            "incident_id": "S1-20261213-0071",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1122.206
+          },
+          {
+            "incident_id": "S1-20261213-0157",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 854.587
+          },
+          {
+            "incident_id": "S2-20261213-0044",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 743.265
+          },
+          {
+            "incident_id": "S5-20261213-0085",
+            "scenario": "S5",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0092",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 721.019
+          },
+          {
+            "incident_id": "S4-20261213-0009",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 361.682
+          },
+          {
+            "incident_id": "S4-20261213-0043",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 970.11
+          },
+          {
+            "incident_id": "S4-20261213-0076",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 840.001
+          },
+          {
+            "incident_id": "S6-20261213-0119",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 887.808
+          },
+          {
+            "incident_id": "S3-20261213-0121",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 673.909
+          },
+          {
+            "incident_id": "S3-20261213-0018",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 851.166
+          },
+          {
+            "incident_id": "S2-20261213-0082",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 295.173
+          },
+          {
+            "incident_id": "S3-20261213-0049",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 479.408
+          },
+          {
+            "incident_id": "S4-20261213-0106",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S5-20261213-0154",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 525.625
+          },
+          {
+            "incident_id": "S4-20261213-0083",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 717.042
+          },
+          {
+            "incident_id": "S5-20261213-0114",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 235.168
+          },
+          {
+            "incident_id": "S4-20261213-0050",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 192.278
+          },
+          {
+            "incident_id": "S3-20261213-0062",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 570.305
+          },
+          {
+            "incident_id": "S4-20261213-0079",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1016.616
+          },
+          {
+            "incident_id": "S4-20261213-0140",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1066.82
+          },
+          {
+            "incident_id": "S1-20261213-0093",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1335.504
+          },
+          {
+            "incident_id": "S4-20261213-0086",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 564.131
+          },
+          {
+            "incident_id": "S6-20261213-0023",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 147.578
+          },
+          {
+            "incident_id": "S3-20261213-0042",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 363.998
+          },
+          {
+            "incident_id": "S5-20261213-0099",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 789.567
+          },
+          {
+            "incident_id": "S3-20261213-0084",
+            "scenario": "S3",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S2-20261213-0138",
+            "scenario": "S2",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S1-20261213-0144",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1014.496
+          },
+          {
+            "incident_id": "S1-20261213-0074",
+            "scenario": "S1",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1135.921
+          },
+          {
+            "incident_id": "S2-20261213-0006",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 110.354
+          },
+          {
+            "incident_id": "S3-20261213-0040",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 751.483
+          },
+          {
+            "incident_id": "S6-20261213-0148",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 821.718
+          },
+          {
+            "incident_id": "S6-20261213-0101",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1199.906
+          },
+          {
+            "incident_id": "S5-20261213-0111",
+            "scenario": "S5",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 296.608
+          },
+          {
+            "incident_id": "S2-20261213-0045",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 521.23
+          },
+          {
+            "incident_id": "S2-20261213-0020",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 665.535
+          },
+          {
+            "incident_id": "S4-20261213-0075",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 641.764
+          },
+          {
+            "incident_id": "S2-20261213-0002",
+            "scenario": "S2",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 130.465
+          },
+          {
+            "incident_id": "S4-20261213-0067",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 524.056
+          },
+          {
+            "incident_id": "S4-20261213-0029",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S3-20261213-0108",
+            "scenario": "S3",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 927.377
+          },
+          {
+            "incident_id": "S6-20261213-0141",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 754.395
+          },
+          {
+            "incident_id": "S6-20261213-0066",
+            "scenario": "S6",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 161.576
+          },
+          {
+            "incident_id": "S4-20261213-0090",
+            "scenario": "S4",
+            "self_healing": true,
+            "detected": true,
+            "lead_time_s": null
+          },
+          {
+            "incident_id": "S4-20261213-0115",
+            "scenario": "S4",
+            "self_healing": false,
+            "detected": true,
+            "lead_time_s": 1131.914
+          }
+        ],
+        "split": "val",
+        "rows": 1657868,
+        "instances": 300
+      },
+      "val_pr_auc": 0.9841058894616286,
+      "serving": {
+        "p50_ms": 9.895899973344058,
+        "p99_ms": 56.44782598246818,
+        "artefact_bytes": 753142.0
+      },
+      "within_budget": false
+    }
+  },
+  "winner": "logistic_regression",
+  "leakage": {
+    "ok": true,
+    "checks": {
+      "truth_not_in_features": {
+        "ok": true,
+        "found": []
+      },
+      "split_times": {
+        "ok": true,
+        "last_training_row_to_val_start_min": 30.03,
+        "purge_minutes": 30
+      },
+      "incident_ownership": {
+        "ok": true,
+        "train_incidents_in_val_rows": [],
+        "train_incidents_straddling": 5
+      },
+      "unseen_services": {
+        "ok": true,
+        "unseen": [
+          "auth-api",
+          "invoice-api",
+          "loyalty-api",
+          "profile-api",
+          "returns-api"
+        ],
+        "in_training": [],
+        "in_val": []
+      },
+      "baseline_fit_scope": {
+        "ok": true,
+        "services_in_table": 30,
+        "unseen_in_table": []
+      },
+      "causality_on_data": {
+        "ok": true,
+        "instance": "analytics-ingest-01",
+        "rows": 5503
+      },
+      "single_feature_auc": {
+        "ok": true,
+        "suspects_auc_gt_0_995": [],
+        "top": {
+          "p95_ms_baseline_z": 0.9580396706320988,
+          "p95_ms_slope_15m": 0.9510788364136534,
+          "p95_ms_max_5m": 0.9145700507448166,
+          "p95_ms": 0.9113060363515757,
+          "p95_ms_std_5m": 0.9081748867181655,
+          "p95_ms_mean_5m": 0.8925254029950802,
+          "latency_per_cpu": 0.891104783231015,
+          "error_x_latency": 0.8775531251659471
+        }
+      },
+      "shuffled_label_control": {
+        "ok": true,
+        "pr_auc": 0.0495038182887968,
+        "prevalence": 0.007561376004514905,
+        "bound": 0.2556710320033862
+      }
+    }
+  },
+  "artefact": "1.0.0-rc.2"
+}

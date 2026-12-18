@@ -50,7 +50,7 @@ class Settings:
     http_port: int = 8084  # /health/live, /health/ready, /metrics (spec 8.2); 0 = no HTTP server
     registry_dir: Path = field(default_factory=_default_registry_dir)
     model_name: str = "telemetry-anomaly"
-    model_version: str = "1.0.0-rc.1"
+    model_version: str = "1.0.0-rc.2"
     allow_staged: bool = False  # STAGED models only where explicitly allowed (dev, CI) until the week-13 gate
     max_instances: int = 10_000  # windows kept in memory
     episode_min_history: int = 59  # samples before a prediction for it to count in episodes (full window)

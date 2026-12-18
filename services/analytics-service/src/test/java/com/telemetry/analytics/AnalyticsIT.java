@@ -6,6 +6,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.telemetry.analytics.ingest.ScoredEventParserTest;
+import com.telemetry.analytics.query.AggregateMetric;
+import com.telemetry.analytics.query.Granularity;
+import com.telemetry.analytics.query.NaiveQueries;
+import com.telemetry.analytics.query.OptimisedQueries;
+import com.telemetry.analytics.query.Queries;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -35,6 +41,7 @@ import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -45,8 +52,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -409,7 +420,7 @@ class AnalyticsIT {
     void metricsCountRowsDuplicatesAndQueries() throws Exception {
         double insertedBefore = metric("analytics_rows_inserted_total", "");
         double duplicatesBefore = metric("analytics_rows_duplicate_total", "");
-        double queriesBefore = metric("analytics_query_seconds_count", "query=\"instance_series\"");
+        double queriesBefore = metric("analytics_query_seconds_count", "query=\"q4_instance_raw\"");
 
         String instance = "metrics-" + UUID.randomUUID().toString().substring(0, 8);
         List<ObjectNode> events = new ArrayList<>();
@@ -433,7 +444,7 @@ class AnalyticsIT {
         assertThat(metric("analytics_rows_inserted_total", "") - insertedBefore).isEqualTo(20.0);
         assertThat(metric("analytics_rows_duplicate_total", "") - duplicatesBefore)
                 .isEqualTo(5.0);
-        assertThat(metric("analytics_query_seconds_count", "query=\"instance_series\"") - queriesBefore)
+        assertThat(metric("analytics_query_seconds_count", "query=\"q4_instance_raw\"") - queriesBefore)
                 .isEqualTo(1.0);
         assertThat(metricsText())
                 .contains("analytics_insert_batch_seconds_count{outcome=\"success\",service=\"analytics-service\"}")
@@ -503,14 +514,279 @@ class AnalyticsIT {
                         now(), now(), n %% 100, 1, 2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, false, false, 'stub-0'
                     FROM generate_series(0, 2099) AS n""".formatted(base, instance));
         }
-        JsonNode body = http.getForObject(
-                "/api/v1/analytics/instances/{id}/series?metric=cpuUsagePercent&from={from}&to={to}",
-                JsonNode.class,
-                instance,
-                base.toString(),
-                base.plus(Duration.ofDays(1)).toString());
+        String url = "/api/v1/analytics/instances/{id}/series?metric=cpuUsagePercent&from={from}&to={to}";
+        String from = base.toString();
+        String to = base.plus(Duration.ofDays(1)).toString();
+        JsonNode body = http.getForObject(url + "&granularity=raw", JsonNode.class, instance, from, to);
+        assertThat(body.get("granularity").asText()).isEqualTo("raw");
         assertThat(body.get("points")).hasSize(2000);
         assertThat(body.get("truncated").asBoolean()).isTrue();
+        // the cursor continues right after the last point: 2,100 rows in total, none twice
+        JsonNode next = http.getForObject(
+                url + "&granularity=raw&cursor={c}",
+                JsonNode.class,
+                instance,
+                from,
+                to,
+                body.get("nextCursor").asText());
+        assertThat(next.get("points")).hasSize(100);
+        assertThat(next.get("truncated").asBoolean()).isFalse();
+        assertThat(next.get("nextCursor").isNull()).isTrue();
+        assertThat(Instant.parse(next.get("points").get(0).get("time").asText()))
+                .isEqualTo(base.plusSeconds(15L * 2000));
+
+        // auto: 5,760 raw points would not fit, so the 1-minute aggregate answers (2,100 samples / 4 = 525)
+        refresh(base, base.plus(Duration.ofDays(1)));
+        JsonNode auto = http.getForObject(url, JsonNode.class, instance, from, to);
+        assertThat(auto.get("granularity").asText()).isEqualTo("1m");
+        assertThat(auto.get("truncated").asBoolean()).isFalse();
+        assertThat(auto.get("points")).hasSize(525);
+        assertThat(auto.get("points").get(0).get("samples").asLong()).isEqualTo(4);
+        // n % 100 for n = 0..3 -> average 1.5, maximum 3
+        assertThat(auto.get("points").get(0).get("value").asDouble()).isEqualTo(1.5);
+        assertThat(auto.get("points").get(0).get("max").asDouble()).isEqualTo(3.0);
+        // a metric without aggregate stays raw and is truncated
+        JsonNode bytes = http.getForObject(
+                url.replace("cpuUsagePercent", "memoryUsedBytes"), JsonNode.class, instance, from, to);
+        assertThat(bytes.get("granularity").asText()).isEqualTo("raw");
+        assertThat(bytes.get("truncated").asBoolean()).isTrue();
+    }
+
+    private static void refresh(Instant from, Instant to) throws SQLException {
+        try (Connection c = superuser();
+                Statement st = c.createStatement()) {
+            for (String view : List.of("cagg_service_1m", "cagg_instance_1m", "cagg_service_5m", "cagg_service_1h")) {
+                st.execute("CALL refresh_continuous_aggregate('%s', '%s', '%s')".formatted(view, from, to));
+            }
+        }
+    }
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    /**
+     * Baseline B1 (spec 13.3) must answer exactly what the optimised path answers, or the week-14 comparison
+     * compares different work. Both run here on the same rows (the naive SQL works on the hypertable too); only
+     * float rounding of the aggregates' real sums may differ.
+     */
+    @Test
+    void naiveAndOptimisedQueriesGiveTheSameAnswers() throws Exception {
+        String service = "modes-" + UUID.randomUUID().toString().substring(0, 8);
+        // 24 h of two instances, ending 6 h ago: no other test writes there, and the aggregates are refreshed
+        Instant base = Instant.now().truncatedTo(ChronoUnit.HOURS).minus(Duration.ofHours(30));
+        try (Connection c = superuser();
+                Statement st = c.createStatement()) {
+            st.execute("""
+                    INSERT INTO telemetry_event SELECT
+                        timestamptz '%1$s' + (n / 2) * interval '15 seconds', gen_random_uuid(), '%2$s-0' || (n %% 2),
+                        '%2$s', 'prod', 'eu-west-1', now(), now(), (n * 7) %% 97 + 0.25, 400 + n %% 100, 1000,
+                        0, 0, 0, 0, 10 + n %% 13, 1, (n %% 11) * 0.7, 80 + (n * 13) %% 900, 0,
+                        ((n * 31) %% 100) / 100.0, (n * 31) %% 100 >= 97, false, 'model-modes'
+                    FROM generate_series(0, 11519) AS n""".formatted(base, service));
+        }
+        refresh(base, base.plus(Duration.ofHours(24)));
+        Queries optimised = new OptimisedQueries(jdbc, new SimpleMeterRegistry());
+        Queries naive = new NaiveQueries(jdbc, new SimpleMeterRegistry());
+        Instant from = base.plus(Duration.ofMinutes(10)).plusSeconds(7); // unaligned on purpose
+        Instant to = base.plus(Duration.ofHours(20)).plusSeconds(20);
+
+        for (AggregateMetric metric : AggregateMetric.values()) {
+            for (Granularity g : List.of(Granularity.MINUTE, Granularity.FIVE_MINUTES, Granularity.HOUR)) {
+                List<Queries.Bucket> a = optimised.serviceSeries(service, metric, from, to, g);
+                List<Queries.Bucket> b = naive.serviceSeries(service, metric, from, to, g);
+                assertThat(a).as("%s %s", metric, g).hasSameSizeAs(b).hasSize((int) g.points(from, to));
+                for (int i = 0; i < a.size(); i++) {
+                    assertThat(a.get(i).time()).isEqualTo(b.get(i).time());
+                    assertThat(a.get(i).samples()).isEqualTo(b.get(i).samples());
+                    assertThat(a.get(i).value())
+                            .isCloseTo(b.get(i).value(), within(b.get(i).value()));
+                    assertThat(a.get(i).max() == null).isEqualTo(b.get(i).max() == null);
+                    if (a.get(i).max() != null) {
+                        assertThat(a.get(i).max()).isEqualTo(b.get(i).max());
+                    }
+                }
+            }
+        }
+        for (AggregateMetric metric : List.of(AggregateMetric.CPU, AggregateMetric.ERROR_RATE)) {
+            List<Queries.Point> a = optimised.instanceMinutes(service + "-01", metric, from, to);
+            List<Queries.Point> b = naive.instanceMinutes(service + "-01", metric, from, to);
+            assertThat(a).hasSameSizeAs(b).isNotEmpty();
+            for (int i = 0; i < a.size(); i++) {
+                assertThat(a.get(i).time()).isEqualTo(b.get(i).time());
+                assertThat(a.get(i).value())
+                        .isCloseTo(b.get(i).value(), within(b.get(i).value()));
+                assertThat(a.get(i).anomalyProb()).isEqualTo(b.get(i).anomalyProb());
+                assertThat(a.get(i).isAnomaly()).isEqualTo(b.get(i).isAnomaly());
+            }
+        }
+        for (String filter : new String[] {service, null}) {
+            List<Queries.AnomalyCount> a = optimised.anomalyCounts(from, to, filter, Granularity.HOUR);
+            assertThat(a).isEqualTo(naive.anomalyCounts(from, to, filter, Granularity.HOUR));
+            assertThat(a.stream().mapToLong(Queries.AnomalyCount::anomalies).sum())
+                    .isPositive();
+        }
+        Instant topFrom = base.plus(Duration.ofHours(1));
+        Instant topTo = base.plus(Duration.ofHours(5));
+        for (AggregateMetric metric : List.of(AggregateMetric.CPU, AggregateMetric.LATENCY)) {
+            assertThat(optimised.top(metric, topFrom, topTo, 10))
+                    .isEqualTo(naive.top(metric, topFrom, topTo, 10))
+                    .hasSize(2);
+        }
+        Instant totalsFrom = base.plus(Duration.ofHours(1)).plusSeconds(30);
+        Instant totalsTo = base.plus(Duration.ofHours(3));
+        Queries.Totals totals = optimised.totals(totalsFrom, totalsTo);
+        assertThat(totals).isEqualTo(naive.totals(totalsFrom, totalsTo));
+        // whole minutes from 01:00 (the window's start is floored) to 03:00, 8 samples per minute
+        assertThat(totals.events()).isEqualTo(120 * 8);
+        assertThat(totals.activeModel()).isEqualTo("model-modes");
+    }
+
+    private static org.assertj.core.data.Offset<Double> within(double reference) {
+        return org.assertj.core.data.Offset.offset(Math.max(1e-9, Math.abs(reference) * 1e-5));
+    }
+
+    /** B1's physical design (spec 13.3): a plain table with its primary key, nothing else. */
+    @Test
+    void b1MigrationBuildsAPlainTableWithThePrimaryKeyOnly() throws Exception {
+        String url = analyticsDbUrl().replace("/analytics_db", "/analytics_b1_db");
+        Flyway.configure()
+                .dataSource(url, "analytics", "analytics_test")
+                .locations("classpath:db/b1")
+                .load()
+                .migrate();
+        try (Connection c = DriverManager.getConnection(url, "postgres", SUPER_PASSWORD);
+                Statement st = c.createStatement()) {
+            assertThat(single(st, "SELECT tableowner FROM pg_tables WHERE tablename = 'telemetry_event'"))
+                    .isEqualTo("analytics");
+            assertThat(single(st, "SELECT count(*) FROM timescaledb_information.hypertables"))
+                    .isEqualTo("0");
+            assertThat(single(
+                            st,
+                            "SELECT string_agg(indexname, ',') FROM pg_indexes WHERE tablename = 'telemetry_event'"))
+                    .isEqualTo("telemetry_event_pkey");
+            assertThat(single(
+                            st,
+                            "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+                                    + "AND table_name = 'telemetry_event'"))
+                    .isEqualTo("24");
+            assertThat(single(st, "SELECT count(*) FROM timescaledb_information.continuous_aggregates"))
+                    .isEqualTo("0");
+        }
+    }
+
+    /** The other endpoints of spec 8.2 over live data, through HTTP (optimised mode, system clock). */
+    @Test
+    void fleetSummaryTopAndAnomalyEndpoints() throws Exception {
+        String service = "live-" + UUID.randomUUID().toString().substring(0, 8);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant start = now.minusSeconds(4 * 60);
+        try (Connection c = superuser();
+                Statement st = c.createStatement()) {
+            // 16 samples of one instance over the last 4 minutes; samples 3, 7, 11, 15 anomalous, one huge latency
+            st.execute("""
+                    INSERT INTO telemetry_event SELECT
+                        timestamptz '%1$s' + n * interval '15 seconds', gen_random_uuid(), '%2$s-01', '%2$s', 'prod',
+                        'eu-west-1', now(), now(), 20, 1, 2, 0, 0, 0, 0, 1, 0, 0.5,
+                        CASE WHEN n = 5 THEN 999999 ELSE 100 END, 0, 0.1, n %% 4 = 3, false, 'model-live'
+                    FROM generate_series(0, 15) AS n""".formatted(start, service));
+        }
+        // the window must hold at least one whole bucket of every view, the 1-hour one included
+        Instant hour = now.truncatedTo(ChronoUnit.HOURS);
+        refresh(hour.minus(Duration.ofHours(1)), hour.plus(Duration.ofHours(1)));
+
+        JsonNode fleet = http.getForObject("/api/v1/analytics/services", JsonNode.class);
+        JsonNode entry = null;
+        for (JsonNode s : fleet.get("services")) {
+            if (s.get("service").asText().equals(service)) {
+                entry = s;
+            }
+        }
+        assertThat(entry).as("service in the fleet overview").isNotNull();
+        assertThat(entry.get("instances").asLong()).isEqualTo(1);
+        assertThat(entry.get("samples").asLong()).isEqualTo(16);
+        assertThat(entry.get("anomalies").asLong()).isEqualTo(4); // n = 3, 7, 11, 15
+        assertThat(entry.get("health").asText()).isEqualTo("ANOMALOUS");
+
+        JsonNode summary = http.getForObject("/api/v1/analytics/summary?window=15m", JsonNode.class);
+        assertThat(summary.get("events").asLong()).isGreaterThanOrEqualTo(16);
+        assertThat(summary.get("anomalies").asLong()).isGreaterThanOrEqualTo(4);
+        assertThat(summary.get("activeModel").isNull()).isFalse();
+
+        JsonNode top = http.getForObject("/api/v1/analytics/top?metric=httpLatencyP95Ms&n=3&window=1h", JsonNode.class);
+        assertThat(top.get("instances").get(0).get("instanceId").asText()).isEqualTo(service + "-01");
+        assertThat(top.get("instances").get(0).get("max").asDouble()).isEqualTo(999999.0);
+
+        String feed = "/api/v1/analytics/anomalies?from={f}&to={t}&service={s}&limit=3";
+        String f = start.minusSeconds(1).toString();
+        String t = now.plusSeconds(60).toString();
+        JsonNode page1 = http.getForObject(feed, JsonNode.class, f, t, service);
+        assertThat(page1.get("items")).hasSize(3);
+        assertThat(Instant.parse(page1.get("items").get(0).get("time").asText()))
+                .isEqualTo(start.plusSeconds(15 * 15)); // newest first
+        JsonNode page2 = http.getForObject(
+                feed + "&cursor={c}",
+                JsonNode.class,
+                f,
+                t,
+                service,
+                page1.get("nextCursor").asText());
+        assertThat(page2.get("items")).hasSize(1);
+        assertThat(Instant.parse(page2.get("items").get(0).get("time").asText()))
+                .isEqualTo(start.plusSeconds(3 * 15));
+        assertThat(page2.get("nextCursor").isNull()).isTrue();
+
+        JsonNode counts = http.getForObject(
+                "/api/v1/analytics/anomalies?from={f}&to={t}&service={s}&bucket=1h", JsonNode.class, f, t, service);
+        long anomalies = 0;
+        for (JsonNode bucket : counts.get("counts")) {
+            anomalies += bucket.get("anomalies").asLong();
+        }
+        assertThat(anomalies).isEqualTo(4);
+    }
+
+    /** FR-ANA-06: a strong ETag, and 304 without a body when the client already has it. */
+    @Test
+    void responsesCarryAnEtagAndAnswer304() {
+        String url = "/api/v1/analytics/services/etag-api/series?metric=cpuUsagePercent"
+                + "&from=2026-10-14T00:00:00Z&to=2026-10-14T01:00:00Z";
+        ResponseEntity<String> first = http.getForEntity(url, String.class);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String etag = first.getHeaders().getETag();
+        assertThat(etag).isNotNull().doesNotStartWith("W/");
+        HttpHeaders headers = new HttpHeaders();
+        headers.setIfNoneMatch(etag);
+        ResponseEntity<String> second = http.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.NOT_MODIFIED);
+        assertThat(second.getBody()).isNull();
+    }
+
+    @Test
+    void badQueriesOfTheNewEndpointsAre400() {
+        assertBadRequest(
+                http.getForEntity(
+                        "/api/v1/analytics/services/x/series?metric=cpuUsagePercent&from=2026-10-01T00:00:00Z"
+                                + "&to=2026-10-31T00:00:00Z&granularity=1m",
+                        JsonNode.class),
+                "points");
+        assertBadRequest(
+                http.getForEntity(
+                        "/api/v1/analytics/services/x/series?metric=memoryUsedBytes&from=2026-10-01T00:00:00Z"
+                                + "&to=2026-10-02T00:00:00Z",
+                        JsonNode.class),
+                "unknown metric");
+        assertBadRequest(
+                http.getForEntity(
+                        "/api/v1/analytics/anomalies?from=2026-10-01T00:00:00Z&to=2026-10-02T00:00:00Z&limit=501",
+                        JsonNode.class),
+                "limit");
+        assertBadRequest(http.getForEntity("/api/v1/analytics/top?metric=memoryUsageRatio", JsonNode.class), "metric");
+        assertBadRequest(http.getForEntity("/api/v1/analytics/summary?window=2d", JsonNode.class), "window");
+        assertBadRequest(
+                http.getForEntity(
+                        "/api/v1/analytics/instances/x-01/series?metric=cpuUsagePercent&from=2026-10-01T00:00:00Z"
+                                + "&to=2026-10-02T00:00:00Z&granularity=raw&cursor=bm9wZQ",
+                        JsonNode.class),
+                "cursor");
     }
 
     @Test
