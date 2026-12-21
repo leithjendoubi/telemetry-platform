@@ -45,3 +45,6 @@ CAP-PFE-2026-TEL-084*.pdf
 
 # Claude Code: personal settings of this machine (not shared)
 .claude/settings.local.json
+
+# Local AI assistant briefing (kept on the dev machine only)
+CLAUDE.md
