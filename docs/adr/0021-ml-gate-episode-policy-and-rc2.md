@@ -1,6 +1,7 @@
 # ADR-0021: ML gate, model-owned episode policy and release candidate 1.0.0-rc.2 (week 13)
 
-- Status: accepted. The model's status stays STAGED: VERIFIED needs the supervisor's sign-off (spec 9.9), which is open.
+- Status: accepted. The model's status stays STAGED: VERIFIED needs an independent reviewer's sign-off (spec 9.9), and this
+  personal project has no such reviewer.
 - Date: 2026-12-18
 - Context: week 13 of spec 16.2 (ML gate G3: single evaluation of the release candidate on the test set; unseen
   services, LOFTO and public datasets; model card; gap analysis if needed). Spec 7.3, 9.3-9.9, ML-01..13.
@@ -46,7 +47,7 @@ rule (3 of the last 5 positive) opens on that noise.
 7. **Aborted first gate run, disclosed.** On 2026-12-18 the first gate run was killed for low
    memory (Docker Desktop and another compose project were running next to it) before it printed or
    wrote any figure. No test result was seen, so nothing could be tuned on it; it is not logged as one of the 3
-   scorings. The rerun ran with Docker Desktop shut down. Whether the supervisor counts it is his call.
+   scorings. The rerun ran with Docker Desktop shut down. A strict reader may count it as a scoring.
 
 ## Results of the gate (run `20261218T121202Z-gate-f78b90`, test scoring 1 of 3)
 
@@ -61,16 +62,17 @@ rule (3 of the last 5 positive) opens on that noise.
 | ML-06 balanced accuracy / MCC | 0.982 / 0.962 | met |
 | ML-07 incident recall >= 90 % | 437 of 437 (100 %), all seven scenarios | met, established |
 | ML-08 lead median >= 5 min, p10 >= 1 min | 9.9 min, 3.9 min | met, established |
-| ML-09 false alerts <= 1.0 / 100 instance-days | **0** (0 of ~750 instance-days) | met (see note) |
+| ML-09 false alerts <= 1.0 / 100 instance-days | **0** (0 in 900 instance-days) | met (see note) |
 | ML-10 versus B2 | false alerts -100 % (B2: 40.8), recall 1.00 vs 0.85, median lead +6.3 min, Wilcoxon p 5e-62 | met |
 | ML-11 unseen services F1 >= 0.80 | 0.942 (LOFTO mean F1 0.827, reported) | met |
 | ML-12 ECE <= 0.05 | 0.0005 | met |
-| ML-13 p99 <= 20 ms, <= 50 MB | 8.1 ms, 0.32 MB | met |
+| ML-13 p99 <= 20 ms, <= 50 MB | 8.1 ms (quietest of 5 rounds; the others 9.0, 12.0, 13.6 and 14.3 ms), 0.32 MB | met |
 
-Notes for the thesis and the supervisor:
+Notes on reading these numbers:
 - **ML-09 interval.** With zero false alerts the bootstrap interval is [0, 0], which overstates certainty. The
-  honest bound is the rule of three: 0 events in about 750 instance-days gives a 95 % upper bound of about 0.4 per
-  100 instance-days, still below 1.0. On the unseen services the rate is 0.67 (below 1.0, not a gate target).
+  honest bound is the rule of three: 0 events in 900 instance-days gives a 95 % upper bound of about 0.33 per
+  100 instance-days, still below 1.0. On the five unseen services there was 1 false alert in 150
+  instance-days (0.67 per 100, below 1.0, not a gate target).
 - **B2t** (tuned static rule): recall 0.98, 18.2 false alerts; the model still removes all of them.
 - **LOFTO** (each fault type unseen in training): F1 0.70 (S1, memory leak) to 0.86; S1 is the weakest: a model
   that never saw a slow leak catches 65 % of its events. Reported, no gate (spec 9.3).
@@ -80,4 +82,4 @@ Notes for the thesis and the supervisor:
 
 - **D2 public datasets** (SMD, NAB): not downloaded yet (source, licence MIT and size to be checked first); the
   experiment follows after that.
-- **VERIFIED status**: needs the supervisor's sign-off of the gate report and model card.
+- **VERIFIED status**: needs an independent reviewer's sign-off of the gate report and model card.

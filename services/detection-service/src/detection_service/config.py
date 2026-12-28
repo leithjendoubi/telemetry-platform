@@ -36,7 +36,7 @@ class Settings:
     group_id: str = "detection"  # FR-DET-01
     input_topic: str = "telemetry.raw.v1"
     output_topic: str = "telemetry.scored.v1"
-    dlq_topic: str = "telemetry.raw.v1.dlq"  # FR-DET-10 naming (open question)
+    dlq_topic: str = "telemetry.raw.v1.dlq"  # FR-DET-10 naming (see "Things to know" in the README)
     max_batch: int = 64  # FR-DET-02 micro-batch: at most 64 records ...
     batch_wait_s: float = (
         0.02  # ... or 20 ms after the first one; then one predict_proba, one flush, one commit

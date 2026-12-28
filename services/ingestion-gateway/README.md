@@ -6,7 +6,7 @@ reason code, on `telemetry.rejected.v1`.
 
 Java 21, Spring Boot 3.5 WebFlux, reactor-kafka, networknt json-schema-validator (spec 6.5).
 
-## What it does today (walking skeleton + week 5 in progress)
+## What it does today
 
 `POST /api/v1/telemetry/ingest` (spec 8.1). Checks, in order; the first failure decides the answer:
 
@@ -52,9 +52,6 @@ blocks. The validator and the Kafka producer do their one-time file reads at sta
 gzip and shutdown (ADR-0012): `Content-Encoding: gzip` bodies are accepted, with the 256 KiB limit checked after
 unpacking (a "zip bomb" gets 413, broken gzip 400). On shutdown the gateway refuses new connections and finishes the
 requests in progress within 30 s.
-
-**Not yet (week 5):**
-BlockHound (A6), gzip (A7), Prometheus `/metrics` and OpenTelemetry `traceparent` (B1, B2), Kafka check in readiness.
 
 ## API keys: the agent registry (ADR-0008)
 

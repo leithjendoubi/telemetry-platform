@@ -145,7 +145,12 @@ jobs:
         run: |
           pipx run --spec pip-audit==2.10.1 pip-audit simulator
           pipx run --spec pip-audit==2.10.1 pip-audit -r services/detection-service/requirements.lock --no-deps --disable-pip
-          pipx run --spec pip-audit==2.10.1 pip-audit -r ml/pipeline/requirements.lock --no-deps --disable-pip
+          # CVE-2026-137940 (pillow, crash in ImageMath): no fixed version on PyPI on 2026-12-28. Only the offline ML
+          # pipeline has pillow, as a dependency of matplotlib, and never opens images with it. From 2027-02-01 the
+          # finding fails CI again: raise pillow to 13.1.0 or newer and delete these lines.
+          accepted=""
+          if [ "$(date -u +%F)" \< "2027-02-01" ]; then accepted="--ignore-vuln CVE-2026-137940"; fi
+          pipx run --spec pip-audit==2.10.1 pip-audit -r ml/pipeline/requirements.lock --no-deps --disable-pip $accepted
       - name: Java dependencies (OWASP Dependency-Check)
         # without the free NVD key the download of the vulnerability database takes hours
         if: env.NVD_API_KEY != ''

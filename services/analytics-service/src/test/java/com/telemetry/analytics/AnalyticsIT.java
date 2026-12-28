@@ -229,17 +229,21 @@ class AnalyticsIT {
         String service = "cagg-" + UUID.randomUUID().toString().substring(0, 8);
         Instant from = Instant.now().truncatedTo(ChronoUnit.HOURS).minus(Duration.ofHours(4));
         Instant to = from.plus(Duration.ofHours(2));
+        String insert = """
+                INSERT INTO telemetry_event SELECT
+                    timestamptz '%1$s' + n * interval '15 seconds', gen_random_uuid(), '%2$s-0' || (n %% 2), '%2$s',
+                    'prod', 'eu-west-1', now(), now(), n %% 50, 512, 1024, 0, 0, 0, 0, 10 + n %% 7, 1, n %% 3, 100 + n %% 40,
+                    0, (n %% 10) / 10.0, n %% 10 = 9, false, 'stub-0'
+                FROM generate_series(0, %3$d) AS n""";
         try (Connection c = superuser();
                 Statement st = c.createStatement()) {
-            st.execute("""
-                    INSERT INTO telemetry_event SELECT
-                        timestamptz '%1$s' + n * interval '15 seconds', gen_random_uuid(), '%2$s-0' || (n %% 2), '%2$s',
-                        'prod', 'eu-west-1', now(), now(), n %% 50, 512, 1024, 0, 0, 0, 0, 10 + n %% 7, 1, n %% 3, 100 + n %% 40,
-                        0, (n %% 10) / 10.0, n %% 10 = 9, false, 'stub-0'
-                    FROM generate_series(0, 479) AS n""".formatted(from, service));
-            // real-time aggregation: visible in the 1-minute view before any refresh
-            String realTime = "SELECT sum(samples) FROM cagg_service_1m WHERE service_name = '%s'".formatted(service);
-            assertThat(single(st, realTime)).isEqualTo("480");
+            // real-time aggregation: a new row is visible in the 1-minute view before any refresh. The row must be from
+            // now: the refresh policy runs every minute, and rows older than its last run wait for the next refresh.
+            String live = service + "-live";
+            st.execute(insert.formatted(Instant.now(), live, 0));
+            String realTime = "SELECT sum(samples) FROM cagg_service_1m WHERE service_name = '%s'".formatted(live);
+            assertThat(single(st, realTime)).isEqualTo("1");
+            st.execute(insert.formatted(from, service, 479));
 
             for (String view : List.of("cagg_service_1m", "cagg_instance_1m", "cagg_service_5m", "cagg_service_1h")) {
                 st.execute("CALL refresh_continuous_aggregate('%s', '%s', '%s')".formatted(view, from, to));

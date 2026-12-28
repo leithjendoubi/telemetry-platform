@@ -67,6 +67,10 @@ class ArchitectureTest {
             .should()
             .dependOnClassesThat(nameMatching("org\\.springframework\\.web\\.reactive\\.function\\.server\\..*"
                     + "|org\\.springframework\\.web\\.servlet\\.view\\.xslt\\..*"
+                    + "|org\\.springframework\\.web\\.servlet\\.function\\..*"
+                    + "|org\\.springframework\\.web\\.reactive\\.socket\\..*"
+                    + "|org\\.springframework\\.web\\.bind\\.(annotation\\.(ModelAttribute|InitBinder)|WebDataBinder)"
+                    + "|org\\.eclipse\\.jetty\\..*"
                     + "|org\\.springframework\\.web\\..*\\.Fragment(sRendering)?(\\$.*)?"))
             .because("the CVEs accepted in .trivyignore.yaml are only harmless while these features are unused");
 }

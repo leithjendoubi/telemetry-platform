@@ -171,21 +171,21 @@ def api(model, validator):
     server.stop()
 
 
-def _chunked_post(port: int, payload: bytes, chunk: int = 1000) -> tuple[int, bytes]:
-    """POST with Transfer-Encoding: chunked, as Java's HttpClient sends a streamed body (found in week 7)."""
-    with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+def _chunked_post(port: int, payload: bytes, chunk: int = 1000, *, end: bool = True) -> tuple[int, bytes]:
+    """POST with Transfer-Encoding: chunked, as Java's HttpClient sends a streamed body (found in week 7).
+
+    end=False leaves the body unfinished: no last chunk is sent."""
+    with socket.create_connection(("127.0.0.1", port), timeout=30) as s:
         head = (
             "POST /v1/predict HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
             "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
         )
         s.sendall(head.encode())
-        try:
-            for i in range(0, len(payload), chunk):
-                part = payload[i : i + chunk]
-                s.sendall(f"{len(part):x}\r\n".encode() + part + b"\r\n")
+        for i in range(0, len(payload), chunk):
+            part = payload[i : i + chunk]
+            s.sendall(f"{len(part):x}\r\n".encode() + part + b"\r\n")
+        if end:
             s.sendall(b"0\r\n\r\n")
-        except OSError:
-            pass  # the server may answer 413 and close before the whole body was sent
         answer = b""
         while data := s.recv(65536):
             answer += data
@@ -198,7 +198,10 @@ def test_chunked_request_bodies_are_read(api, event):
     status, answer = _chunked_post(server.port, body([event] * 3), chunk=700)
     assert status == 200
     assert len(json.loads(answer)["predictions"]) == 3
-    status, _ = _chunked_post(server.port, b"x" * (256 * 1024 + 10), chunk=64 * 1024)
+    # Too large: the server answers 413 at the first byte over the limit and closes without waiting for the
+    # end. So nothing is sent after that byte: bytes still unread when the server closes reset the
+    # connection, and the client sees the reset instead of the end of the answer (seen in CI, Dec 2026).
+    status, _ = _chunked_post(server.port, b"x" * (256 * 1024 + 10), chunk=64 * 1024, end=False)
     assert status == 413
 
 

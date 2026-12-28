@@ -16,4 +16,4 @@ Notes and limits:
   when D2 is downloaded (week 13), and the licence re-checked at that commit.
 - The data files are not committed to this repository (spec 9.1: artefact store); a download script with
   pinned commit and SHA-256 values comes with the D2 experiments.
-- This is a technical check, not legal advice: the supervisor confirms it at gate G2.
+- This is a technical check, not legal advice: the licences need a proper check before any commercial use.

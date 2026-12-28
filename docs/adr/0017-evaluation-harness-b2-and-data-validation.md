@@ -17,7 +17,7 @@
    boundary; an incident belongs to the split of its onset and its rows in a later split are dropped. Unseen
    services: 5 of 35 chosen with seed 42 (`auth-api`, `invoice-api`, `loyalty-api`, `profile-api`,
    `returns-api`), excluded from training and validation. Spec 9.3 says "5 of 35 services (30 instances)"; with 10
-   instances per service it is 50 instances: a small inconsistency in the spec, noted for the supervisor.
+   instances per service it is 50 instances: a small inconsistency in the spec, noted here.
 3. **Harness (spec 9.6).** Event level without excluded rows and without the first 20 samples per instance
    (FR-DET-09 warm-up): PR-AUC, precision, recall, F1, FPR, balanced accuracy, MCC, accuracy with prevalence, ECE.
    Episode level: an incident is detected when an episode opens on an affected instance in [onset, failure)
@@ -62,4 +62,4 @@
 
 ## Not done
 
-Thesis chapters 1-2 (spec 16.2 week 8); these reports are inputs for them.
+The written report that the spec plans for week 8 (spec 16.2) does not exist.

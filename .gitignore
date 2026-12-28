@@ -40,5 +40,5 @@ bench/results/*/raw/
 .vscode/
 .DS_Store
 
-# Company documents: the specification stays local (not pushed to GitHub, decision 2026-10-15)
+# The full project specification stays local (see docs/spec-reference.md)
 CAP-PFE-2026-TEL-084*.pdf

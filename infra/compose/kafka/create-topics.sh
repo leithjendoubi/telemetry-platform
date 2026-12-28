@@ -35,7 +35,7 @@ create_topic feedback.label.v1           3  $((365 * DAY_MS))   # key: instanceI
 create_topic model.lifecycle.v1          1  compact             # key: modelName
 
 # Dead-letter topics (spec 8.3 lists "<topic>.dlq.v1"; FR-DET-10 names "telemetry.raw.v1.dlq".
-# We follow FR-DET-10 for the raw topic. Rename here if the supervisor prefers the other form.)
+# We follow FR-DET-10 for the raw topic. Rename here if the other form is preferred.)
 create_topic telemetry.raw.v1.dlq        3  $((14 * DAY_MS))
 create_topic telemetry.scored.v1.dlq     3  $((14 * DAY_MS))
 create_topic anomaly.episode.v1.dlq      3  $((14 * DAY_MS))

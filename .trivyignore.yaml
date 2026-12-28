@@ -1,7 +1,7 @@
 # Accepted image-scan findings (Trivy, CI stage 4). Decision and reasons: docs/adr/0006-accepted-spring-6-cves.md.
 # Every entry is limited to one CVE in one exact package version and expires: after expired_at, or after a version
 # change, Trivy reports it again and CI turns red, so the decision is looked at again.
-# Guard: the ArchUnit rule NO_SPRING_FEATURES_OF_ACCEPTED_CVES in both Java services fails the build if our code
+# Guard: the ArchUnit rule NO_SPRING_FEATURES_OF_ACCEPTED_CVES in every Java service fails the build if our code
 # starts using an affected feature.
 
 vulnerabilities:
@@ -9,21 +9,62 @@ vulnerabilities:
     purls:
       - pkg:maven/org.springframework/spring-webmvc@6.2.19
     statement: >-
-      RCE via XsltView. Fixed only in Spring Framework 7 (Spring Boot 4, outside spec 6.5). No XsltView is used;
+      RCE via XsltView. Free fix only in Spring Framework 7.0.9 (Spring Boot 4, outside spec 6.5). No XsltView is used;
       ArchUnit forbids org.springframework.web.servlet.view.xslt.
-    expired_at: 2026-12-31
+    expired_at: 2027-03-31
   - id: CVE-2026-47890
     purls:
       - pkg:maven/org.springframework/spring-webmvc@6.2.19
       - pkg:maven/org.springframework/spring-webflux@6.2.19
     statement: >-
-      SSE stream corruption with view fragments. Fixed only in Spring Framework 7. No view fragments are used;
+      SSE stream corruption with view fragments. Free fix only in Spring Framework 7. No view fragments are used;
       ArchUnit forbids Fragment / FragmentsRendering.
-    expired_at: 2026-12-31
+    expired_at: 2027-03-31
   - id: CVE-2026-47892
     purls:
       - pkg:maven/org.springframework/spring-webflux@6.2.19
     statement: >-
-      Header predicate bypass in WebFlux functional endpoints. Fixed only in Spring Framework 7. Only annotated
+      Header predicate bypass in WebFlux functional endpoints. Free fix only in Spring Framework 7. Only annotated
       controllers are used; ArchUnit forbids org.springframework.web.reactive.function.server.
-    expired_at: 2026-12-31
+    expired_at: 2027-03-31
+  - id: CVE-2026-59313
+    purls:
+      - pkg:maven/org.springframework/spring-webmvc@6.2.19
+    statement: >-
+      SSE stream corruption in the functional web framework (ServerResponse.sse). The alert stream uses an
+      annotated controller with JSON events; ArchUnit forbids org.springframework.web.servlet.function.
+    expired_at: 2027-03-31
+  - id: CVE-2026-59282
+    purls:
+      - pkg:maven/org.springframework/spring-beans@6.2.19
+    statement: >-
+      Memory exhaustion through user-supplied property paths in data binding. Controllers take only simple
+      parameters and JSON bodies; ArchUnit forbids ModelAttribute, InitBinder and WebDataBinder.
+    expired_at: 2027-03-31
+  - id: CVE-2026-47889
+    purls:
+      - pkg:maven/org.springframework/spring-web@6.2.19
+    statement: >-
+      SameSite cookie attribute lost on the Jetty 12 Core adapter. The services run on Netty and Tomcat and set no
+      cookies; ArchUnit forbids org.eclipse.jetty.
+    expired_at: 2027-03-31
+  - id: CVE-2026-47893
+    purls:
+      - pkg:maven/org.springframework/spring-webflux@6.2.19
+    statement: >-
+      Request headers echoed in the error of a failed WebSocket handshake. There are no WebSockets; ArchUnit
+      forbids org.springframework.web.reactive.socket.
+    expired_at: 2027-03-31
+  - id: CVE-2026-111108
+    purls:
+      - pkg:maven/org.apache.kafka/kafka-clients@3.9.2
+    statement: >-
+      A Kafka BROKER runs out of memory while it parses requests. The services are clients and never parse
+      requests. Fixed in kafka-clients 4.2.2, a major version that Spring Boot 3.5 does not manage.
+    expired_at: 2027-03-31
+  - id: CVE-2026-111115
+    purls:
+      - pkg:maven/org.apache.kafka/kafka-clients@3.9.2
+    statement: >-
+      Same as CVE-2026-111108, through tagged fields in request headers. Broker only.
+    expired_at: 2027-03-31

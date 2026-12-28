@@ -34,5 +34,20 @@
 
 - CI stage 4 can be green while Spring Framework 6.2 contains known CRITICAL bugs in unused features. README's
   "Honest status" says so.
-- **To do before 2026-12-31:** discuss Spring Boot 4 / Spring Framework 7 with the supervisor (spec 6.5 change),
-  or renew this decision with a new date and a fresh check that no other Spring CVE appeared.
+- **Renewed on 2026-12-28 until 2027-03-31, with six more CVEs.** The fixes for the Spring 6.2 line
+  (6.2.20) exist only for customers with commercial support; the free fix is Spring Framework 7.0.9, that
+  is Spring Boot 4. The scan of that day also reported a Tomcat CVE, patched with 10.1.62, and six CVEs that none of our
+  code can trigger:
+
+  | CVE | Needs | Why not here |
+  |-----|-------|--------------|
+  | CVE-2026-59313 (spring-webmvc) | SSE through the functional web framework | the alert stream is an annotated controller with JSON events |
+  | CVE-2026-59282 (spring-beans) | user-supplied property paths bound to an object with lists | controllers take simple parameters and JSON bodies only |
+  | CVE-2026-47889 (spring-web) | WebFlux on Jetty 12 Core | Netty and Tomcat, and no cookies |
+  | CVE-2026-47893 (spring-webflux) | a WebSocket endpoint | none |
+  | CVE-2026-111108, CVE-2026-111115 (kafka-clients) | a Kafka broker that parses requests | the services are clients |
+
+  `NO_SPRING_FEATURES_OF_ACCEPTED_CVES` now also forbids those Spring features and Jetty. The two Kafka CVEs do affect the
+  broker container of the compose stack (`apache/kafka:3.8.1`): it is for local use and must not be exposed.
+- **To do before 2027-03-31:** move to Spring Boot 4. Spring Boot 3.5 gets no more free security fixes, so renewing
+  again is not a good answer.

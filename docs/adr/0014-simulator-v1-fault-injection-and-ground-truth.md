@@ -39,5 +39,5 @@
 
 - The default config now drops 2 % of samples: tests that need exact volumes set `drop_rate` 0.
 - `failure` is a modelling choice: the "tipping point" makes lead time well defined, at the price of a sharper step at
-  the breach than some real incidents show. Documented for the thesis.
+  the breach than some real incidents show. Documented as a limitation.
 - Confounder episodes are only visible in the `scenario` column (no separate file); add one if the harness needs it.
